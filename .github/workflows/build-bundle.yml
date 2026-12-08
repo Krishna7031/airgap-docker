@@ -28,7 +28,7 @@ jobs:
     outputs:
       bundle: ${{ steps.meta.outputs.bundle }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # build-bundle.sh records the commit and uses its time as SOURCE_DATE_EPOCH
 
@@ -57,7 +57,7 @@ jobs:
             echo "| \`$(basename "$f")\` | \`$(cut -d' ' -f1 "$f.sha256")\` |"
           } >>"$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bundle
           path: dist/
@@ -69,8 +69,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: bundle
           path: dist/

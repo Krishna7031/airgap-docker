@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 15
     steps:
       # TODO: pin actions to full commit SHAs (Dependabot keeps them current).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Build test image
         run: docker build -t agd-test -f tests/docker/Dockerfile.test tests/docker
