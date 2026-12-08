@@ -73,11 +73,13 @@ AGD_BUNDLE_DOCKER_VERSION=29.1.3
 AGD_BUNDLE_DOCKER_PKG_VERSION=5:29.1.3-1
 AGD_BUNDLE_INSTALL_SPECS="docker-ce=5:29.1.3-1 containerd.io"
 EOF
+	# shellcheck disable=SC2094  # SHA256SUMS is excluded from find
 	(cd "${dir}" && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
 }
 
 # mock_dpkg_deb - `dpkg-deb -f FILE FIELD` reads "Field: value" lines from fake debs.
 mock_dpkg_deb() {
+	# shellcheck disable=SC2016  # the body is a script for the mock; it must not expand here
 	mock dpkg-deb '
 [[ "$1" == "-f" ]] || exit 2
 awk -v f="$3" -F": " "\$1 == f { print \$2 }" "$2"'

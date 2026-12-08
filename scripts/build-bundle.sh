@@ -75,23 +75,60 @@ CONTAINER_OUT=""
 parse_args() {
 	while (($#)); do
 		case "$1" in
-		-d | --docker-version) CLI_DOCKER_VERSION=${2:?$1 needs a value}; shift ;;
-		-t | --target) CLI_TARGET=${2:?$1 needs a value}; shift ;;
-		--codename) CLI_CODENAME=${2:?$1 needs a value}; shift ;;
-		-a | --arch) CLI_ARCH=${2:?$1 needs a value}; shift ;;
-		-o | --output-dir) CLI_OUTPUT_DIR=${2:?$1 needs a value}; shift ;;
-		-c | --config) CLI_CONFIG=${2:?$1 needs a value}; shift ;;
-		--sign-key) CLI_SIGN_KEY=${2:?$1 needs a value}; shift ;;
+		-d | --docker-version)
+			CLI_DOCKER_VERSION=${2:?$1 needs a value}
+			shift
+			;;
+		-t | --target)
+			CLI_TARGET=${2:?$1 needs a value}
+			shift
+			;;
+		--codename)
+			CLI_CODENAME=${2:?$1 needs a value}
+			shift
+			;;
+		-a | --arch)
+			CLI_ARCH=${2:?$1 needs a value}
+			shift
+			;;
+		-o | --output-dir)
+			CLI_OUTPUT_DIR=${2:?$1 needs a value}
+			shift
+			;;
+		-c | --config)
+			CLI_CONFIG=${2:?$1 needs a value}
+			shift
+			;;
+		--sign-key)
+			CLI_SIGN_KEY=${2:?$1 needs a value}
+			shift
+			;;
 		--no-sign) NO_SIGN=1 ;;
-		--runtime) CLI_RUNTIME=${2:?$1 needs a value}; shift ;;
-		--builder-image) CLI_BUILDER_IMAGE=${2:?$1 needs a value}; shift ;;
+		--runtime)
+			CLI_RUNTIME=${2:?$1 needs a value}
+			shift
+			;;
+		--builder-image)
+			CLI_BUILDER_IMAGE=${2:?$1 needs a value}
+			shift
+			;;
 		--keep-workdir) KEEP_WORKDIR=1 ;;
 		-v | --verbose) AGD_LOG_LEVEL=DEBUG ;;
-		-h | --help) usage; exit "${EXIT_OK}" ;;
+		-h | --help)
+			usage
+			exit "${EXIT_OK}"
+			;;
 		# Internal: the second stage, executed inside the builder container.
 		--in-container) IN_CONTAINER=1 ;;
-		--out) CONTAINER_OUT=${2:?$1 needs a value}; shift ;;
-		*) log_error "Unknown option: $1"; usage >&2; exit "${EXIT_USAGE}" ;;
+		--out)
+			CONTAINER_OUT=${2:?$1 needs a value}
+			shift
+			;;
+		*)
+			log_error "Unknown option: $1"
+			usage >&2
+			exit "${EXIT_USAGE}"
+			;;
 		esac
 		shift
 	done
@@ -293,7 +330,7 @@ assemble_bundle() {
 
 # write_bundle_env <stage> <kit-version> <docker-pkg-version> <install-specs>
 write_bundle_env() {
-	local stage=$1 kit=$2 pkgver=$3 specs=$4
+	local stage=$1 kit=$2 pkgver=$3 install_specs=$4
 	cat >"${stage}/bundle.env" <<EOF
 # Machine-readable bundle metadata (parsed by install.sh, never sourced).
 AGD_BUNDLE_KIT_VERSION=${kit}
@@ -304,7 +341,7 @@ AGD_BUNDLE_OS_CODENAME=${AGD_OS_CODENAME}
 AGD_BUNDLE_ARCH=${AGD_ARCH}
 AGD_BUNDLE_DOCKER_VERSION=$(agd_upstream_version "${pkgver}")
 AGD_BUNDLE_DOCKER_PKG_VERSION=${pkgver}
-AGD_BUNDLE_INSTALL_SPECS="${specs}"
+AGD_BUNDLE_INSTALL_SPECS="${install_specs}"
 EOF
 }
 
@@ -374,6 +411,7 @@ EOF
 # write_checksums <dir> - SHA256SUMS over every file except the sums and signature.
 write_checksums() {
 	local dir=$1
+	# shellcheck disable=SC2094  # SHA256SUMS is excluded from find; never read while written
 	(
 		cd "${dir}"
 		find . -type f ! -name SHA256SUMS ! -name SHA256SUMS.asc -print0 |

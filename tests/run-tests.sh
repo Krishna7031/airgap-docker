@@ -25,8 +25,15 @@ while (($#)); do
 	--lint-only) DO_UNIT=0 ;;
 	--unit-only) DO_LINT=0 ;;
 	--in-docker) IN_DOCKER=1 ;;
-	-h | --help) usage; exit 0 ;;
-	*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		echo "Unknown option: $1" >&2
+		usage >&2
+		exit 2
+		;;
 	esac
 	shift
 done

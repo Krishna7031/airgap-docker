@@ -81,17 +81,36 @@ parse_args() {
 	while (($#)); do
 		case "$1" in
 		--dry-run) AGD_DRY_RUN=1 ;;
-		--config) CLI_CONFIG=${2:?$1 needs a value}; shift ;;
+		--config)
+			CLI_CONFIG=${2:?$1 needs a value}
+			shift
+			;;
 		--no-config) NO_CONFIG=1 ;;
-		--installer) CLI_INSTALLER=${2:?$1 needs a value}; shift ;;
-		--fingerprint) CLI_FINGERPRINT=${2:?$1 needs a value}; shift ;;
-		--key) CLI_KEY=${2:?$1 needs a value}; shift ;;
+		--installer)
+			CLI_INSTALLER=${2:?$1 needs a value}
+			shift
+			;;
+		--fingerprint)
+			CLI_FINGERPRINT=${2:?$1 needs a value}
+			shift
+			;;
+		--key)
+			CLI_KEY=${2:?$1 needs a value}
+			shift
+			;;
 		--require-signature) REQUIRE_SIG=1 ;;
 		--skip-verify) SKIP_VERIFY=1 ;;
 		--no-rollback) NO_ROLLBACK=1 ;;
 		-v | --verbose) AGD_LOG_LEVEL=DEBUG ;;
-		-h | --help) usage; exit "${EXIT_OK}" ;;
-		*) log_error "Unknown option: $1"; usage >&2; exit "${EXIT_USAGE}" ;;
+		-h | --help)
+			usage
+			exit "${EXIT_OK}"
+			;;
+		*)
+			log_error "Unknown option: $1"
+			usage >&2
+			exit "${EXIT_USAGE}"
+			;;
 		esac
 		shift
 	done
@@ -147,10 +166,9 @@ compute_render_vars() {
 	if is_true "${AGD_CONTAINERD_ENABLE_CRI}"; then
 		AGD_RENDER_CONTAINERD_DISABLED_PLUGINS="# CRI plugin enabled (AGD_CONTAINERD_ENABLE_CRI=true)"
 	else
+		# shellcheck disable=SC2089  # literal TOML text for the template, never word-split
 		AGD_RENDER_CONTAINERD_DISABLED_PLUGINS='disabled_plugins = ["io.containerd.grpc.v1.cri"]'
 	fi
-	export AGD_RENDER_STORAGE_DRIVER AGD_RENDER_CONTAINERD_SNAPSHOTTER AGD_RENDER_LIVE_RESTORE \
-		AGD_RENDER_CONTAINERD_DISABLED_PLUGINS
 }
 
 # ---------------------------------------------------------------------------
@@ -437,7 +455,7 @@ migrate_containerd_config() {
 		schema=$(awk -F' = ' '$1 == "version" { print $2; exit }' "${migrated}")
 		{
 			printf '# Managed by airgap-docker: rendered from config/containerd-config.toml.tmpl,\n'
-			printf '# then converted to schema version %s with `containerd config migrate`.\n' "${schema:-?}"
+			printf '# then converted to schema version %s with "containerd config migrate".\n' "${schema:-?}"
 			printf '# Local edits are overwritten by the next install; use --config to change values.\n'
 			printf '# Drop-in files in /etc/containerd/conf.d/ (if imported below) survive reinstalls.\n\n'
 			cat "${migrated}"
@@ -536,7 +554,7 @@ main() {
 		log_init_file "${AGD_LOG_DIR}/install-$(agd_timestamp).log" ||
 			log_warn "Could not create log file in ${AGD_LOG_DIR}"
 	fi
-	log_info "airgap-docker install: bundle $(basename "${BUNDLE_DIR}") (Docker ${AGD_BUNDLE_DOCKER_VERSION:-?}, installer=${AGD_INSTALLER}$( [[ "${AGD_DRY_RUN}" == 1 ]] && echo ', DRY RUN'))"
+	log_info "airgap-docker install: bundle $(basename "${BUNDLE_DIR}") (Docker ${AGD_BUNDLE_DOCKER_VERSION:-?}, installer=${AGD_INSTALLER}$([[ "${AGD_DRY_RUN}" == 1 ]] && echo ', DRY RUN'))"
 	[[ -d "${BUNDLE_DIR}/debs" ]] || die "No debs/ directory next to install.sh: run this from an extracted bundle, not the git checkout" "${EXIT_USAGE}"
 
 	log_step 1 "${TOTAL_STEPS}" "Preflight checks"

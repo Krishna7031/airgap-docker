@@ -15,15 +15,15 @@ _AGD_COMMON_SH=1
 # Exit codes (documented in docs/USAGE.md#exit-codes). Keep in sync.
 # ---------------------------------------------------------------------------
 # shellcheck disable=SC2034  # used by the scripts that source this file
-readonly EXIT_OK=0
-readonly EXIT_GENERIC=1
-readonly EXIT_USAGE=2
-readonly EXIT_PREFLIGHT=3
-readonly EXIT_VERIFY=4
-readonly EXIT_INSTALL=5
-readonly EXIT_CONFIG=6
-readonly EXIT_ROLLBACK=7
-readonly EXIT_BUILD=8
+readonly EXIT_OK=0 \
+	EXIT_GENERIC=1 \
+	EXIT_USAGE=2 \
+	EXIT_PREFLIGHT=3 \
+	EXIT_VERIFY=4 \
+	EXIT_INSTALL=5 \
+	EXIT_CONFIG=6 \
+	EXIT_ROLLBACK=7 \
+	EXIT_BUILD=8
 
 # Core packages every bundle must contain. Additional ones come from AGD_EXTRA_PACKAGES.
 # shellcheck disable=SC2034
@@ -168,8 +168,8 @@ agd_match_docker_version() {
 		die "Invalid Docker version '${requested}' (expected MAJOR, MAJOR.MINOR or MAJOR.MINOR.PATCH)" "${EXIT_USAGE}"
 	while IFS= read -r cand; do
 		[[ -z "${cand}" ]] && continue
-		upstream=${cand#*:}         # drop epoch
-		upstream=${upstream%%-*}    # drop debian revision
+		upstream=${cand#*:}      # drop epoch
+		upstream=${upstream%%-*} # drop debian revision
 		if [[ "${upstream}" == "${requested}" || "${upstream}" == "${requested}."* ]]; then
 			printf '%s\n' "${cand}"
 			return 0

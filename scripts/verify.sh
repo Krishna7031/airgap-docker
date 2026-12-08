@@ -65,15 +65,36 @@ cleanup_gpg() {
 parse_args() {
 	while (($#)); do
 		case "$1" in
-		--tarball) MODE=tarball; TARGET=${2:?$1 needs a value}; shift ;;
-		--bundle-dir) MODE=dir; TARGET=${2:?$1 needs a value}; shift ;;
-		--key) KEY_FILE=${2:?$1 needs a value}; shift ;;
-		--fingerprint) FINGERPRINT=${2:?$1 needs a value}; shift ;;
+		--tarball)
+			MODE=tarball
+			TARGET=${2:?$1 needs a value}
+			shift
+			;;
+		--bundle-dir)
+			MODE=dir
+			TARGET=${2:?$1 needs a value}
+			shift
+			;;
+		--key)
+			KEY_FILE=${2:?$1 needs a value}
+			shift
+			;;
+		--fingerprint)
+			FINGERPRINT=${2:?$1 needs a value}
+			shift
+			;;
 		--require-signature) REQUIRE_SIG=1 ;;
 		-q | --quiet) AGD_LOG_LEVEL=ERROR ;;
 		-v | --verbose) AGD_LOG_LEVEL=DEBUG ;;
-		-h | --help) usage; exit "${EXIT_OK}" ;;
-		*) log_error "Unknown option: $1"; usage >&2; exit "${EXIT_USAGE}" ;;
+		-h | --help)
+			usage
+			exit "${EXIT_OK}"
+			;;
+		*)
+			log_error "Unknown option: $1"
+			usage >&2
+			exit "${EXIT_USAGE}"
+			;;
 		esac
 		shift
 	done

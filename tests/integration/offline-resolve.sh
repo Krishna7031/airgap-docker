@@ -27,6 +27,7 @@ name=$(basename "${tarball}" .tar.gz)
 
 for mode in apt dpkg; do
 	echo "== offline install, installer=${mode}, image=${image} =="
+	# shellcheck disable=SC2016  # the -c script expands inside the container, not here
 	"${runtime}" run --rm --network none \
 		-v "${work}/${name}:/bundle:ro" \
 		-e AGD_INSTALLER="${mode}" \

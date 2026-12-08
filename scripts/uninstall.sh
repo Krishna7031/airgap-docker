@@ -51,13 +51,23 @@ ASSUME_YES=0
 parse_args() {
 	while (($#)); do
 		case "$1" in
-		--rollback) ROLLBACK_RUN=${2:?$1 needs a value}; shift ;;
+		--rollback)
+			ROLLBACK_RUN=${2:?$1 needs a value}
+			shift
+			;;
 		--purge-data) PURGE_DATA=1 ;;
 		-y | --yes) ASSUME_YES=1 ;;
 		--dry-run) AGD_DRY_RUN=1 ;;
 		-v | --verbose) AGD_LOG_LEVEL=DEBUG ;;
-		-h | --help) usage; exit "${EXIT_OK}" ;;
-		*) log_error "Unknown option: $1"; usage >&2; exit "${EXIT_USAGE}" ;;
+		-h | --help)
+			usage
+			exit "${EXIT_OK}"
+			;;
+		*)
+			log_error "Unknown option: $1"
+			usage >&2
+			exit "${EXIT_USAGE}"
+			;;
 		esac
 		shift
 	done
