@@ -1,0 +1,35 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-unit:
+    name: shellcheck, shfmt, bats
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # TODO: pin actions to full commit SHAs (Dependabot keeps them current).
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker build -t agd-test -f tests/docker/Dockerfile.test tests/docker
+
+      - name: Tool versions
+        run: docker run --rm agd-test bash -c 'shellcheck --version | head -2; shfmt --version; bats --version'
+
+      - name: Lint
+        run: docker run --rm -v "$PWD:/src:ro" -w /src agd-test tests/run-tests.sh --lint-only
+
+      - name: Unit tests
+        run: docker run --rm -v "$PWD:/src:ro" -w /src agd-test tests/run-tests.sh --unit-only

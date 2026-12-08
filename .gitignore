@@ -1,0 +1,26 @@
+# Build output: bundles are published as release assets, never committed.
+/dist/
+/bundle/*
+!/bundle/.gitkeep
+*.tar.gz
+*.tar.gz.sha256
+*.tar.gz.asc
+
+# Signing material must never be committed (only the PUBLIC key in keys/).
+*.gpg
+*.key
+secring.*
+private-keys-v1.d/
+keys/*secret*
+keys/*private*
+
+# Site-specific overrides for install.sh --config
+*.site.env
+site.env
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store

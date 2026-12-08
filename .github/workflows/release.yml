@@ -1,0 +1,98 @@
+name: release
+
+# Tag vX.Y.Z (matching the VERSION file) to publish a signed bundle.
+#
+# Required repository secrets:
+#   AGD_GPG_PRIVATE_KEY   armoured secret key of the release signing (sub)key
+#   AGD_GPG_PASSPHRASE    its passphrase
+# Required in the repository (the out-of-band trust anchor):
+#   keys/release-signing-key.asc and AGD_SIGNING_KEY_FINGERPRINT in config/defaults.env
+# See docs/SECURITY-MODEL.md#signing-key-management.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write     # create the release
+  id-token: write     # build provenance attestation
+  attestations: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release # add required reviewers on this environment to gate publishing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag must match VERSION
+        run: |
+          want="v$(tr -d '[:space:]' <VERSION)"
+          if [[ "${GITHUB_REF_NAME}" != "${want}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match VERSION (${want})"
+            exit 1
+          fi
+
+      - name: Import signing key
+        id: gpg
+        env:
+          AGD_GPG_PRIVATE_KEY: ${{ secrets.AGD_GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "${AGD_GPG_PRIVATE_KEY}" ]] || { echo "::error::AGD_GPG_PRIVATE_KEY secret is not set"; exit 1; }
+          export GNUPGHOME="${RUNNER_TEMP}/gnupg"
+          mkdir -m 700 -p "${GNUPGHOME}"
+          echo "GNUPGHOME=${GNUPGHOME}" >>"$GITHUB_ENV"
+          printf '%s\n' "${AGD_GPG_PRIVATE_KEY}" | gpg --batch --quiet --import
+          fpr=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          pinned=$(awk -F= '$1 == "AGD_SIGNING_KEY_FINGERPRINT" { print $2 }' config/defaults.env | tr -d '"[:space:]')
+          committed=$(gpg --batch --with-colons --show-keys keys/release-signing-key.asc 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
+          if [[ -z "${pinned}" || "${fpr}" != "${pinned}" || "${committed}" != "${pinned}" ]]; then
+            echo "::error::Secret key (${fpr}), keys/release-signing-key.asc (${committed:-missing}) and AGD_SIGNING_KEY_FINGERPRINT (${pinned:-empty}) must all match"
+            exit 1
+          fi
+          echo "fingerprint=${fpr}" >>"$GITHUB_OUTPUT"
+
+      - name: Build and sign bundle
+        env:
+          AGD_GPG_PASSPHRASE: ${{ secrets.AGD_GPG_PASSPHRASE }}
+        run: ./scripts/build-bundle.sh --sign-key "${{ steps.gpg.outputs.fingerprint }}" --output-dir dist
+
+      - name: Verify exactly as a user would
+        run: |
+          for f in dist/*.tar.gz; do
+            ./scripts/verify.sh --tarball "$f" \
+              --key keys/release-signing-key.asc \
+              --fingerprint "${{ steps.gpg.outputs.fingerprint }}" \
+              --require-signature
+          done
+
+      - name: Offline install test (--network none)
+        run: tests/integration/offline-resolve.sh dist/*.tar.gz
+
+      - name: Build provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp keys/release-signing-key.asc dist/
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --verify-tag \
+            --generate-notes \
+            --title "${GITHUB_REF_NAME}" \
+            --notes "Signing key fingerprint: \`${{ steps.gpg.outputs.fingerprint }}\` — verify it against the README before trusting this release."
+
+      - name: Remove key material
+        if: always()
+        run: rm -rf "${GNUPGHOME:-/nonexistent}"

@@ -1,0 +1,4 @@
+# Follow `source` statements (paths in "# shellcheck source=" are relative to the repo root).
+external-sources=true
+source-path=SCRIPTDIR
+source-path=SCRIPTDIR/..
