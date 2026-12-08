@@ -263,6 +263,25 @@ load_install() {
 	[[ "$output" == *"No signer fingerprint pinned"* ]]
 }
 
+@test "verify: the fingerprint pinned in the bundle's defaults.env is enforced" {
+	command -v gpg >/dev/null || skip "gpg not installed"
+	gen_test_key
+	gpg --batch --armor --export "${TEST_FPR}" >"${BUNDLE}/keys/release-signing-key.asc"
+	sed -i "s/^AGD_SIGNING_KEY_FINGERPRINT=.*/AGD_SIGNING_KEY_FINGERPRINT=0000000000000000000000000000000000000000/" "${BUNDLE}/config/defaults.env"
+	(cd "${BUNDLE}" && find . -type f ! -name 'SHA256SUMS*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
+	gpg --batch --yes --armor --detach-sign --output "${BUNDLE}/SHA256SUMS.asc" "${BUNDLE}/SHA256SUMS"
+	run "${BUNDLE}/verify.sh" --bundle-dir "${BUNDLE}"
+	[ "$status" -eq 4 ]
+	[[ "$output" == *"not the pinned key 0000000000000000000000000000000000000000"* ]]
+
+	sed -i "s/^AGD_SIGNING_KEY_FINGERPRINT=.*/AGD_SIGNING_KEY_FINGERPRINT=${TEST_FPR}/" "${BUNDLE}/config/defaults.env"
+	(cd "${BUNDLE}" && find . -type f ! -name 'SHA256SUMS*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
+	gpg --batch --yes --armor --detach-sign --output "${BUNDLE}/SHA256SUMS.asc" "${BUNDLE}/SHA256SUMS"
+	run "${BUNDLE}/verify.sh" --bundle-dir "${BUNDLE}" --require-signature
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"signed by pinned key"* ]]
+}
+
 @test "verify: without gpg, falls back to gpgv with the binary keyring" {
 	command -v gpg >/dev/null || skip "gpg not installed"
 	command -v gpgv >/dev/null || skip "gpgv not installed"

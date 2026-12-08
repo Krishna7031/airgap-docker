@@ -54,6 +54,8 @@ make_fake_bundle() {
 	cp "${REPO_ROOT}"/scripts/{install,uninstall,verify}.sh "${dir}/"
 	cp "${REPO_ROOT}"/scripts/lib/*.sh "${dir}/lib/"
 	cp -R "${REPO_ROOT}/config/." "${dir}/config/"
+	# Tests decide pinning themselves; never inherit the project's real release key.
+	sed -i 's/^AGD_SIGNING_KEY_FINGERPRINT=.*/AGD_SIGNING_KEY_FINGERPRINT=/' "${dir}/config/defaults.env"
 	cp "${REPO_ROOT}/VERSION" "${dir}/"
 	local spec name ver
 	for spec in docker-ce:5:29.1.3-1 containerd.io:2.1.4-1 libfoo1:1.0-1; do
