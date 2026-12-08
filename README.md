@@ -190,7 +190,7 @@ Prefer your own `daemon.json`? `sudo ./install.sh --no-config`. Every setting an
 gh attestation verify airgap-docker-*.tar.gz --repo Krishna7031/airgap-docker
 ```
 
-> **Release signing key fingerprint:** *to be published with the first signed release.*
+> **Release signing key fingerprint:** `D6C5CACC8F1C95DF760A68ED13006D6D6F65CDAF`
 >
 > Take the fingerprint from this page on GitHub, **never from inside the bundle**: a key that travels with the files can be swapped with them. The threat model, what is and isn't protected, and key management are in [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).
 
