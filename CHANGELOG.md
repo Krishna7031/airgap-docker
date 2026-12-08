@@ -30,4 +30,11 @@ Bundle names carry both versions: `airgap-docker-<kit>-docker<engine>-<target>-<
   `test.yml`, weekly `build-bundle.yml`, signed and attested `release.yml`.
 - Documentation: usage, configuration, architecture, troubleshooting, security model.
 
+### Fixed
+- `verify.sh` no longer requires `gpg` to check signatures: it falls back to `gpgv`
+  (always present on Ubuntu/Debian, as apt depends on it) using a binary keyring that
+  `build-bundle.sh` now ships as `keys/release-signing-key.gpg`. Found by the
+  `--network none` install test in the first release run.
+- Dependabot no longer proposes moving the test image off Ubuntu 24.04.
+
 [Unreleased]: https://github.com/Krishna7031/airgap-docker/commits/main

@@ -11,3 +11,7 @@ updates:
     directory: /tests/docker
     schedule:
       interval: weekly
+    ignore:
+      # The test image must match the Phase 1 target (Ubuntu 24.04), not the newest Ubuntu.
+      - dependency-name: ubuntu
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

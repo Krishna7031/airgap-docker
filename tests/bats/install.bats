@@ -263,6 +263,36 @@ load_install() {
 	[[ "$output" == *"No signer fingerprint pinned"* ]]
 }
 
+@test "verify: without gpg, falls back to gpgv with the binary keyring" {
+	command -v gpg >/dev/null || skip "gpg not installed"
+	command -v gpgv >/dev/null || skip "gpgv not installed"
+	gen_test_key
+	local fpr=${TEST_FPR}
+	gpg --batch --armor --export "${fpr}" >"${BUNDLE}/keys/release-signing-key.asc"
+	gpg --batch --export "${fpr}" >"${BUNDLE}/keys/release-signing-key.gpg"
+	(cd "${BUNDLE}" && find . -type f ! -name 'SHA256SUMS*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
+	gpg --batch --yes --armor --detach-sign --output "${BUNDLE}/SHA256SUMS.asc" "${BUNDLE}/SHA256SUMS"
+
+	AGD_GPG=/nonexistent/gpg run "${BUNDLE}/verify.sh" --bundle-dir "${BUNDLE}" --fingerprint "${fpr}" --require-signature
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"signed by pinned key"* ]]
+
+	AGD_GPG=/nonexistent/gpg run "${BUNDLE}/verify.sh" --bundle-dir "${BUNDLE}" --fingerprint 0000000000000000000000000000000000000000
+	[ "$status" -eq 4 ]
+}
+
+@test "verify: without gpg and without a binary keyring, explains what is missing" {
+	command -v gpg >/dev/null || skip "gpg not installed"
+	command -v gpgv >/dev/null || skip "gpgv not installed"
+	gen_test_key
+	gpg --batch --armor --export "${TEST_FPR}" >"${BUNDLE}/keys/release-signing-key.asc"
+	(cd "${BUNDLE}" && find . -type f ! -name 'SHA256SUMS*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
+	gpg --batch --yes --armor --detach-sign --output "${BUNDLE}/SHA256SUMS.asc" "${BUNDLE}/SHA256SUMS"
+	AGD_GPG=/nonexistent/gpg run "${BUNDLE}/verify.sh" --bundle-dir "${BUNDLE}"
+	[ "$status" -eq 4 ]
+	[[ "$output" == *"binary keyring"* ]]
+}
+
 @test "verify: tampered SHA256SUMS breaks the signature" {
 	command -v gpg >/dev/null || skip "gpg not installed"
 	gen_test_key

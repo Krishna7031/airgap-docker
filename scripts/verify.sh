@@ -9,7 +9,8 @@
 #                      also rejects any file that is NOT listed in SHA256SUMS
 # With no mode flag, the directory containing this script is verified as a bundle.
 #
-# Requires: bash >= 4.4, sha256sum (GNU coreutils); gpg only when checking signatures.
+# Requires: bash >= 4.4, sha256sum (GNU coreutils). Signatures: gpg, or gpgv
+# (always present on Ubuntu/Debian) with the bundle's binary keyring.
 
 set -euo pipefail
 
@@ -30,7 +31,8 @@ Options:
       --tarball FILE        Verify a bundle tarball using FILE.sha256 and FILE.asc
       --bundle-dir DIR      Verify an extracted bundle directory (default: this script's dir)
       --key FILE            Armoured public key to verify signatures with
-                            (default: <bundle>/keys/release-signing-key.asc, or keys/ next to the tarball)
+                            (default: <bundle>/keys/release-signing-key.asc, or release-signing-key.asc
+                            next to the tarball; without gpg, the matching .gpg keyring is used via gpgv)
       --fingerprint FPR     Required signer fingerprint (40 hex chars). Get it OUT OF BAND.
       --require-signature   Fail if there is no signature or no pinned fingerprint
   -q, --quiet               Only print errors
@@ -52,6 +54,8 @@ KEY_FILE=""
 FINGERPRINT=""
 REQUIRE_SIG=0
 GPG_TMP_DIRS=()
+# gpg binary; overridable so tests can exercise the gpgv fallback.
+: "${AGD_GPG:=gpg}"
 
 cleanup_gpg() {
 	local d
@@ -86,24 +90,47 @@ parse_args() {
 }
 
 # gpg_verify <signature> <data> <default-key-file>
+#
+# Uses gpg when installed. Otherwise falls back to gpgv, which every Ubuntu/Debian
+# system has (apt depends on it), with the binary keyring (<key>.gpg) that
+# build-bundle.sh ships next to the armoured key.
 gpg_verify() {
 	local sig=$1 data=$2 default_key=$3
 	local key=${KEY_FILE:-${default_key}}
-	require_cmd gpg
-	[[ -r "${key}" ]] || die "Signature present but no public key found (looked for ${key}); pass --key" "${EXIT_VERIFY}"
+	local status signer primary
 
-	local gnupghome status signer primary
-	# Isolated keyring: nothing from the user's keyring can influence the result,
-	# and it is removed on exit (see main).
-	gnupghome=$(mktemp -d "${TMPDIR:-/tmp}/agd-gpg.XXXXXX")
-	GPG_TMP_DIRS+=("${gnupghome}")
-	chmod 700 "${gnupghome}"
-	GNUPGHOME=${gnupghome} gpg --batch --quiet --import "${key}" 2>/dev/null ||
-		die "Could not import public key ${key}" "${EXIT_VERIFY}"
-
-	if ! status=$(GNUPGHOME=${gnupghome} gpg --batch --status-fd 1 --verify "${sig}" "${data}" 2>/dev/null); then
-		die "GPG signature INVALID: $(basename "${sig}")" "${EXIT_VERIFY}"
+	if command -v "${AGD_GPG}" >/dev/null 2>&1; then
+		[[ -r "${key}" ]] || die "Signature present but no public key found (looked for ${key}); pass --key" "${EXIT_VERIFY}"
+		local gnupghome
+		# Isolated keyring: nothing from the user's keyring can influence the result,
+		# and it is removed on exit (see main).
+		gnupghome=$(mktemp -d "${TMPDIR:-/tmp}/agd-gpg.XXXXXX")
+		GPG_TMP_DIRS+=("${gnupghome}")
+		chmod 700 "${gnupghome}"
+		GNUPGHOME=${gnupghome} "${AGD_GPG}" --batch --quiet --import "${key}" 2>/dev/null ||
+			die "Could not import public key ${key}" "${EXIT_VERIFY}"
+		if ! status=$(GNUPGHOME=${gnupghome} "${AGD_GPG}" --batch --status-fd 1 --verify "${sig}" "${data}" 2>/dev/null); then
+			die "GPG signature INVALID: $(basename "${sig}")" "${EXIT_VERIFY}"
+		fi
+	elif command -v gpgv >/dev/null 2>&1; then
+		local keyring=${key}
+		[[ "${keyring}" == *.gpg ]] || keyring="${key%.asc}.gpg"
+		[[ -r "${keyring}" ]] ||
+			die "gpg is not installed and gpgv needs a binary keyring, but ${keyring} was not found (install gnupg, or pass --key <file>.gpg)" "${EXIT_VERIFY}"
+		# gpgv treats a bare file name as relative to ~/.gnupg; always pass an absolute path.
+		keyring="$(cd "$(dirname "${keyring}")" && pwd)/$(basename "${keyring}")"
+		log_debug "gpg not installed; verifying with gpgv and ${keyring}"
+		if ! status=$(gpgv --status-fd 1 --keyring "${keyring}" "${sig}" "${data}" 2>/dev/null); then
+			die "GPG signature INVALID: $(basename "${sig}")" "${EXIT_VERIFY}"
+		fi
+	else
+		if ((REQUIRE_SIG)); then
+			die "Signature present but neither gpg nor gpgv is installed (--require-signature)" "${EXIT_VERIFY}"
+		fi
+		log_warn "Signature present but neither gpg nor gpgv is installed: authenticity NOT checked"
+		return 0
 	fi
+
 	signer=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $3 }' <<<"${status}")
 	primary=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' <<<"${status}")
 	[[ -n "${signer}" ]] || die "GPG did not report a valid signature for $(basename "${sig}")" "${EXIT_VERIFY}"

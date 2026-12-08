@@ -276,6 +276,16 @@ assemble_bundle() {
 	cp -R "${REPO_ROOT}/config/." "${stage}/config/"
 	if compgen -G "${REPO_ROOT}/keys/*.asc" >/dev/null; then
 		cp "${REPO_ROOT}"/keys/*.asc "${stage}/keys/"
+		# Binary copies for targets without gpg: verify.sh falls back to gpgv,
+		# which every Ubuntu/Debian system has but which cannot read armoured keys.
+		local asc
+		for asc in "${stage}"/keys/*.asc; do
+			if command -v gpg >/dev/null 2>&1; then
+				gpg --batch --yes --dearmor --output "${asc%.asc}.gpg" "${asc}"
+			else
+				log_warn "gpg not found on the build host: no binary keyring for $(basename "${asc}"); targets without gpg cannot check signatures"
+			fi
+		done
 	fi
 	install -m 0644 "${REPO_ROOT}/VERSION" "${REPO_ROOT}/LICENSE" "${stage}/"
 	mv "${out}/debs" "${stage}/debs"
