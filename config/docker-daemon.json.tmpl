@@ -1,0 +1,14 @@
+{
+  "exec-opts": ["native.cgroupdriver=${DOK_CGROUP_DRIVER}"],${DOK_RENDER_STORAGE_DRIVER}
+  "data-root": "${DOK_DATA_ROOT}",
+  "log-driver": "${DOK_LOG_DRIVER}",
+  "log-opts": {
+    "max-size": "${DOK_LOG_MAX_SIZE}",
+    "max-file": "${DOK_LOG_MAX_FILE}"
+  },
+  "live-restore": ${DOK_RENDER_LIVE_RESTORE},
+  "features": {
+    "buildkit": true,
+    "containerd-snapshotter": ${DOK_RENDER_CONTAINERD_SNAPSHOTTER}
+  }
+}

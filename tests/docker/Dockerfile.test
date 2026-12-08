@@ -1,0 +1,27 @@
+# Test image: the same OS as the Phase 1 target, plus lint/test tooling.
+# Used by .github/workflows/test.yml and `make test-docker`.
+#
+# Tests run as an unprivileged user on purpose: the unit suite must never need
+# root, systemd or network access.
+
+FROM ubuntu:24.04
+
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends \
+		bats \
+		ca-certificates \
+		git \
+		gnupg \
+		jq \
+		make \
+		shellcheck \
+		shfmt \
+	&& rm -rf /var/lib/apt/lists/*
+
+RUN useradd --create-home --uid 1001 tester
+USER tester
+ENV GNUPGHOME=/tmp/gnupg-default
+WORKDIR /src
+
+CMD ["tests/run-tests.sh"]
