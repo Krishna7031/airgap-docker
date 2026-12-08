@@ -142,6 +142,8 @@ load_config() {
 }
 
 # compute_render_vars - derive template values from user-facing knobs, validating them.
+# The AGD_RENDER_* variables are read indirectly (${!var}) by render_template.
+# shellcheck disable=SC2034
 compute_render_vars() {
 	case "${AGD_STORAGE_DRIVER}" in
 	overlay2)
