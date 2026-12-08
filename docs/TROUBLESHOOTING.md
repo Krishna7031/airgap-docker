@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the log: every run writes `/var/log/docker-offline-kit/install-<timestamp>.log`.
+Start with the log: every run writes `/var/log/airgap-docker/install-<timestamp>.log`.
 Re-run with `--verbose` for DEBUG detail, and use `--dry-run` to reproduce preflight,
 verification and apt resolution without changing anything. The exit code tells you which
 phase failed ([table](USAGE.md#exit-codes)).
@@ -42,8 +42,8 @@ package's minimum also shows up here.
 - Use the default `--installer apt`. It reports the exact package and version it can't satisfy.
 - If the host is behind on updates, the cleanest fix is to bring the OS up to date through
   your normal offline patch channel, then install.
-- Or build a bundle that carries the newer library: add it to `DOK_EXTRA_PACKAGES`
-  (e.g. `DOK_EXTRA_PACKAGES="pigz libxyz1"`) and rebuild.
+- Or build a bundle that carries the newer library: add it to `AGD_EXTRA_PACKAGES`
+  (e.g. `AGD_EXTRA_PACKAGES="pigz libxyz1"`) and rebuild.
 - Check holds: `apt-mark showhold`, and `/etc/apt/preferences.d/` for pins.
 
 <a id="installed-docker-is-newer-than-the-bundle"></a>
@@ -82,7 +82,7 @@ systemctl cat docker.service           # look for ExecStart overrides
 sudo grep -r exec-opt /etc/systemd/system/docker.service.d/
 ```
 Remove the flag from the drop-in (preferred: one source of truth in `daemon.json`), or set
-`DOK_CGROUP_DRIVER=cgroupfs` in your `--config` file to match, or install with `--no-config`.
+`AGD_CGROUP_DRIVER=cgroupfs` in your `--config` file to match, or install with `--no-config`.
 Then `sudo systemctl daemon-reload && sudo systemctl restart docker`. For Kubernetes,
 set kubelet's `cgroupDriver: systemd`.
 
@@ -104,7 +104,7 @@ xfs_info /var/lib/docker | grep ftype  # must be ftype=1
 lsmod | grep overlay || sudo modprobe overlay
 grep -r overlay /etc/modprobe.d/       # blacklist entries
 ```
-Move the data root to ext4 or XFS with `ftype=1` (`DOK_DATA_ROOT=/srv/docker`), or remove the
+Move the data root to ext4 or XFS with `ftype=1` (`AGD_DATA_ROOT=/srv/docker`), or remove the
 module blacklist. Re-run the install; the failed attempt was rolled back.
 
 <a id="conflicting-packages"></a>
@@ -166,7 +166,7 @@ VM. CI uses `tests/integration/offline-resolve.sh` to test the package layer wit
 had Docker 29 before the kit, now set to `overlay2`, shows an empty `docker images`. Nothing
 is deleted; it's in the other store.
 
-**Fix.** Pick one and stay with it: set `DOK_STORAGE_DRIVER` to what the host used before and
+**Fix.** Pick one and stay with it: set `AGD_STORAGE_DRIVER` to what the host used before and
 re-run `install.sh --config ...`. To migrate, `docker save` the images under the old setting
 and `docker load` them under the new one.
 
@@ -179,7 +179,7 @@ E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1234 (u
 
 **Root cause.** `unattended-upgrades` or `apt-daily` timers still run on air-gapped hosts. They
 find nothing to download, but they take the lock. Or a second `install.sh` is running; the
-kit's own lock (`/var/lib/docker-offline-kit.lock`) reports that case explicitly.
+kit's own lock (`/var/lib/airgap-docker.lock`) reports that case explicitly.
 
 **Fix.** Wait for it to finish (`systemctl status unattended-upgrades apt-daily.service`), then
 re-run. On permanently offline hosts consider `systemctl disable --now apt-daily.timer
@@ -191,7 +191,7 @@ apt-daily-upgrade.timer`, under your own patching policy.
 **Root cause.** The node is a Swarm manager or worker, and `live-restore` (on by default here) can't
 be combined with Swarm.
 
-**Fix.** `DOK_LIVE_RESTORE=false` in your `--config` file, then re-run `install.sh`.
+**Fix.** `AGD_LIVE_RESTORE=false` in your `--config` file, then re-run `install.sh`.
 
 <a id="rollback-failed"></a>
 ## 12. Rollback failed (exit 7)
@@ -203,10 +203,10 @@ installed in the meantime depends on it, or dpkg itself is in a broken state.
 ```bash
 sudo dpkg --audit                              # what's half-installed?
 sudo dpkg --configure -a                       # finish interrupted configuration
-ls /var/lib/docker-offline-kit/runs/           # find the run id
+ls /var/lib/airgap-docker/runs/           # find the run id
 sudo ./uninstall.sh --rollback <run-id> --verbose
 ```
-Config backups are plain files under `/var/lib/docker-offline-kit/runs/<run-id>/backup/`
+Config backups are plain files under `/var/lib/airgap-docker/runs/<run-id>/backup/`
 (paths mirror `/`). An `.absent` file means "this file did not exist before". You can restore
 by hand if needed. State is kept until a rollback or uninstall completes.
 

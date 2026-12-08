@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0d9488"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.18" cy="0.2" r="0.9">
+      <stop offset="0" stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#0b1120"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#glow)"/>
+  <rect x="0" y="0" width="1280" height="8" fill="url(#g)"/>
+
+  <g transform="translate(110 150) scale(2.2)">
+    <rect x="0" y="0" width="52" height="120" rx="12" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+    <rect x="10" y="16" width="32" height="20" rx="4" fill="url(#g)" opacity="0.55"/>
+    <rect x="10" y="44" width="32" height="20" rx="4" fill="url(#g)" opacity="0.75"/>
+    <rect x="10" y="72" width="32" height="20" rx="4" fill="url(#g)"/>
+    <line x1="80" y1="-4" x2="80" y2="124" stroke="#64748b" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round"/>
+    <path d="M56 60 H100" stroke="#3b82f6" stroke-width="6" stroke-linecap="round" fill="none"/>
+    <path d="M92 50 L104 60 L92 70" stroke="#0d9488" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <rect x="110" y="0" width="52" height="120" rx="12" fill="#0f172a" stroke="#334155" stroke-width="2"/>
+    <circle cx="136" cy="60" r="19" fill="url(#g)"/>
+    <path d="M127 60 L134 67 L146 53" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </g>
+
+  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+    <text x="530" y="270" fill="#f1f5f9" font-size="76" font-weight="bold" letter-spacing="-2">airgap<tspan fill="#14b8a6">-</tspan>docker</text>
+    <text x="534" y="330" fill="#94a3b8" font-size="30">Offline Docker CE for air-gapped Linux.</text>
+    <text x="534" y="372" fill="#94a3b8" font-size="30">Verified. Reproducible. Rolls back.</text>
+    <g font-size="24" fill="#e2e8f0">
+      <rect x="534" y="420" width="214" height="48" rx="24" fill="#1e293b" stroke="#334155"/>
+      <text x="641" y="452" text-anchor="middle">Ubuntu 24.04</text>
+      <rect x="764" y="420" width="190" height="48" rx="24" fill="#1e293b" stroke="#334155"/>
+      <text x="859" y="452" text-anchor="middle">Docker 29.x</text>
+      <rect x="970" y="420" width="190" height="48" rx="24" fill="#1e293b" stroke="#334155"/>
+      <text x="1065" y="452" text-anchor="middle">GPG-signed</text>
+    </g>
+    <text x="110" y="580" fill="#64748b" font-size="24">github.com/Krishna7031/airgap-docker</text>
+  </g>
+</svg>

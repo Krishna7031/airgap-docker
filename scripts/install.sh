@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# install.sh - install and configure Docker CE from a docker-offline-kit bundle
+# install.sh - install and configure Docker CE from a airgap-docker bundle
 # on an AIR-GAPPED Ubuntu host. Makes no network connections.
 #
 # Phases: preflight -> verify -> record state -> install packages ->
@@ -13,7 +13,7 @@
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-BUNDLE_DIR=${DOK_BUNDLE_DIR:-${SCRIPT_DIR}}
+BUNDLE_DIR=${AGD_BUNDLE_DIR:-${SCRIPT_DIR}}
 LIB_DIR="${SCRIPT_DIR}/lib"
 if [[ -d "${SCRIPT_DIR}/config" ]]; then
 	CONFIG_DIR="${SCRIPT_DIR}/config" # extracted bundle
@@ -61,7 +61,7 @@ Exit codes:
   3  preflight check failed     8  (build only)
   4  bundle verification failed
 
-Logs: /var/log/docker-offline-kit/install-<timestamp>.log
+Logs: /var/log/airgap-docker/install-<timestamp>.log
 EOF
 }
 
@@ -80,7 +80,7 @@ NO_ROLLBACK=0
 parse_args() {
 	while (($#)); do
 		case "$1" in
-		--dry-run) DOK_DRY_RUN=1 ;;
+		--dry-run) AGD_DRY_RUN=1 ;;
 		--config) CLI_CONFIG=${2:?$1 needs a value}; shift ;;
 		--no-config) NO_CONFIG=1 ;;
 		--installer) CLI_INSTALLER=${2:?$1 needs a value}; shift ;;
@@ -89,7 +89,7 @@ parse_args() {
 		--require-signature) REQUIRE_SIG=1 ;;
 		--skip-verify) SKIP_VERIFY=1 ;;
 		--no-rollback) NO_ROLLBACK=1 ;;
-		-v | --verbose) DOK_LOG_LEVEL=DEBUG ;;
+		-v | --verbose) AGD_LOG_LEVEL=DEBUG ;;
 		-h | --help) usage; exit "${EXIT_OK}" ;;
 		*) log_error "Unknown option: $1"; usage >&2; exit "${EXIT_USAGE}" ;;
 		esac
@@ -98,68 +98,68 @@ parse_args() {
 }
 
 load_config() {
-	dok_load_env "${CONFIG_DIR}/defaults.env"
+	agd_load_env "${CONFIG_DIR}/defaults.env"
 	if [[ -r "${BUNDLE_DIR}/bundle.env" ]]; then
-		dok_load_env "${BUNDLE_DIR}/bundle.env" override
+		agd_load_env "${BUNDLE_DIR}/bundle.env" override
 		# The bundle, not the repo default, defines what this install targets.
-		DOK_TARGET=${DOK_BUNDLE_TARGET}
+		AGD_TARGET=${AGD_BUNDLE_TARGET}
 	fi
-	dok_load_target "${CONFIG_DIR}"
-	if [[ -n "${DOK_BUNDLE_TARGET:-}" ]]; then
-		DOK_OS_ID=${DOK_BUNDLE_OS_ID}
-		DOK_OS_VERSION_ID=${DOK_BUNDLE_OS_VERSION_ID}
-		DOK_ARCH=${DOK_BUNDLE_ARCH}
+	agd_load_target "${CONFIG_DIR}"
+	if [[ -n "${AGD_BUNDLE_TARGET:-}" ]]; then
+		AGD_OS_ID=${AGD_BUNDLE_OS_ID}
+		AGD_OS_VERSION_ID=${AGD_BUNDLE_OS_VERSION_ID}
+		AGD_ARCH=${AGD_BUNDLE_ARCH}
 	fi
 	if [[ -n "${CLI_CONFIG}" ]]; then
-		dok_load_env "${CLI_CONFIG}" override
+		agd_load_env "${CLI_CONFIG}" override
 		log_info "Loaded overrides from ${CLI_CONFIG}"
 	fi
-	[[ -n "${CLI_INSTALLER}" ]] && DOK_INSTALLER=${CLI_INSTALLER}
-	case "${DOK_INSTALLER}" in
+	[[ -n "${CLI_INSTALLER}" ]] && AGD_INSTALLER=${CLI_INSTALLER}
+	case "${AGD_INSTALLER}" in
 	apt | dpkg) ;;
-	*) die "Invalid installer '${DOK_INSTALLER}' (apt|dpkg)" "${EXIT_USAGE}" ;;
+	*) die "Invalid installer '${AGD_INSTALLER}' (apt|dpkg)" "${EXIT_USAGE}" ;;
 	esac
 	return 0
 }
 
 # compute_render_vars - derive template values from user-facing knobs, validating them.
 compute_render_vars() {
-	case "${DOK_STORAGE_DRIVER}" in
+	case "${AGD_STORAGE_DRIVER}" in
 	overlay2)
-		DOK_RENDER_STORAGE_DRIVER=$'\n  "storage-driver": "overlay2",'
-		DOK_RENDER_CONTAINERD_SNAPSHOTTER=false
+		AGD_RENDER_STORAGE_DRIVER=$'\n  "storage-driver": "overlay2",'
+		AGD_RENDER_CONTAINERD_SNAPSHOTTER=false
 		;;
 	containerd)
-		DOK_RENDER_STORAGE_DRIVER=""
-		DOK_RENDER_CONTAINERD_SNAPSHOTTER=true
+		AGD_RENDER_STORAGE_DRIVER=""
+		AGD_RENDER_CONTAINERD_SNAPSHOTTER=true
 		;;
-	*) die "DOK_STORAGE_DRIVER must be 'overlay2' or 'containerd' (got '${DOK_STORAGE_DRIVER}')" "${EXIT_CONFIG}" ;;
+	*) die "AGD_STORAGE_DRIVER must be 'overlay2' or 'containerd' (got '${AGD_STORAGE_DRIVER}')" "${EXIT_CONFIG}" ;;
 	esac
-	case "${DOK_CGROUP_DRIVER}" in
+	case "${AGD_CGROUP_DRIVER}" in
 	systemd | cgroupfs) ;;
-	*) die "DOK_CGROUP_DRIVER must be 'systemd' or 'cgroupfs'" "${EXIT_CONFIG}" ;;
+	*) die "AGD_CGROUP_DRIVER must be 'systemd' or 'cgroupfs'" "${EXIT_CONFIG}" ;;
 	esac
-	[[ "${DOK_LOG_MAX_FILE}" =~ ^[0-9]+$ ]] || die "DOK_LOG_MAX_FILE must be an integer" "${EXIT_CONFIG}"
-	[[ "${DOK_LOG_MAX_SIZE}" =~ ^[0-9]+[kmg]$ ]] || die "DOK_LOG_MAX_SIZE must look like 10m / 512k / 1g" "${EXIT_CONFIG}"
-	[[ "${DOK_DATA_ROOT}" == /* ]] || die "DOK_DATA_ROOT must be an absolute path" "${EXIT_CONFIG}"
-	if is_true "${DOK_LIVE_RESTORE}"; then DOK_RENDER_LIVE_RESTORE=true; else DOK_RENDER_LIVE_RESTORE=false; fi
-	if is_true "${DOK_CONTAINERD_SYSTEMD_CGROUP}"; then DOK_CONTAINERD_SYSTEMD_CGROUP=true; else DOK_CONTAINERD_SYSTEMD_CGROUP=false; fi
-	if is_true "${DOK_CONTAINERD_ENABLE_CRI}"; then
-		DOK_RENDER_CONTAINERD_DISABLED_PLUGINS="# CRI plugin enabled (DOK_CONTAINERD_ENABLE_CRI=true)"
+	[[ "${AGD_LOG_MAX_FILE}" =~ ^[0-9]+$ ]] || die "AGD_LOG_MAX_FILE must be an integer" "${EXIT_CONFIG}"
+	[[ "${AGD_LOG_MAX_SIZE}" =~ ^[0-9]+[kmg]$ ]] || die "AGD_LOG_MAX_SIZE must look like 10m / 512k / 1g" "${EXIT_CONFIG}"
+	[[ "${AGD_DATA_ROOT}" == /* ]] || die "AGD_DATA_ROOT must be an absolute path" "${EXIT_CONFIG}"
+	if is_true "${AGD_LIVE_RESTORE}"; then AGD_RENDER_LIVE_RESTORE=true; else AGD_RENDER_LIVE_RESTORE=false; fi
+	if is_true "${AGD_CONTAINERD_SYSTEMD_CGROUP}"; then AGD_CONTAINERD_SYSTEMD_CGROUP=true; else AGD_CONTAINERD_SYSTEMD_CGROUP=false; fi
+	if is_true "${AGD_CONTAINERD_ENABLE_CRI}"; then
+		AGD_RENDER_CONTAINERD_DISABLED_PLUGINS="# CRI plugin enabled (AGD_CONTAINERD_ENABLE_CRI=true)"
 	else
-		DOK_RENDER_CONTAINERD_DISABLED_PLUGINS='disabled_plugins = ["io.containerd.grpc.v1.cri"]'
+		AGD_RENDER_CONTAINERD_DISABLED_PLUGINS='disabled_plugins = ["io.containerd.grpc.v1.cri"]'
 	fi
-	export DOK_RENDER_STORAGE_DRIVER DOK_RENDER_CONTAINERD_SNAPSHOTTER DOK_RENDER_LIVE_RESTORE \
-		DOK_RENDER_CONTAINERD_DISABLED_PLUGINS
+	export AGD_RENDER_STORAGE_DRIVER AGD_RENDER_CONTAINERD_SNAPSHOTTER AGD_RENDER_LIVE_RESTORE \
+		AGD_RENDER_CONTAINERD_DISABLED_PLUGINS
 }
 
 # ---------------------------------------------------------------------------
 # State (rollback support)
 #
-#   $DOK_STATE_DIR/install.state         last run id + status
-#   $DOK_STATE_DIR/packages.installed    every package any run added (cumulative)
-#   $DOK_STATE_DIR/original/<path>       config as it was before the kit first touched it
-#   $DOK_STATE_DIR/runs/<id>/            per-run: packages.before, backup/<path>, run.state
+#   $AGD_STATE_DIR/install.state         last run id + status
+#   $AGD_STATE_DIR/packages.installed    every package any run added (cumulative)
+#   $AGD_STATE_DIR/original/<path>       config as it was before the kit first touched it
+#   $AGD_STATE_DIR/runs/<id>/            per-run: packages.before, backup/<path>, run.state
 # ---------------------------------------------------------------------------
 RUN_ID=""
 RUN_DIR=""
@@ -170,24 +170,24 @@ installed_packages() {
 }
 
 state_init() {
-	RUN_ID=$(dok_timestamp)
-	RUN_DIR="${DOK_STATE_DIR}/runs/${RUN_ID}"
-	mkdir -p "${RUN_DIR}/backup" "${DOK_STATE_DIR}/original"
-	chmod 0700 "${DOK_STATE_DIR}"
+	RUN_ID=$(agd_timestamp)
+	RUN_DIR="${AGD_STATE_DIR}/runs/${RUN_ID}"
+	mkdir -p "${RUN_DIR}/backup" "${AGD_STATE_DIR}/original"
+	chmod 0700 "${AGD_STATE_DIR}"
 	installed_packages >"${RUN_DIR}/packages.before"
 	dpkg-query -W -f='${db:Status-Abbrev} ${Package} ${Version}\n' 2>/dev/null |
 		awk '$1 ~ /^.i/ { print $2, $3 }' | LC_ALL=C sort -k1,1 >"${RUN_DIR}/versions.before"
 	local preexisted=false containerd_preexisted=false
-	[[ -d "${DOK_DATA_ROOT}" ]] && preexisted=true
-	[[ -d "${DOK_CONTAINERD_ROOT}" ]] && containerd_preexisted=true
+	[[ -d "${AGD_DATA_ROOT}" ]] && preexisted=true
+	[[ -d "${AGD_CONTAINERD_ROOT}" ]] && containerd_preexisted=true
 	cat >"${RUN_DIR}/run.state" <<EOF
-DOK_RUN_ID=${RUN_ID}
-DOK_RUN_BUNDLE=$(basename "${BUNDLE_DIR}")
-DOK_RUN_DOCKER_VERSION=${DOK_BUNDLE_DOCKER_VERSION:-unknown}
-DOK_RUN_DATA_ROOT=${DOK_DATA_ROOT}
-DOK_RUN_DATA_ROOT_PREEXISTED=${preexisted}
-DOK_RUN_CONTAINERD_ROOT=${DOK_CONTAINERD_ROOT}
-DOK_RUN_CONTAINERD_ROOT_PREEXISTED=${containerd_preexisted}
+AGD_RUN_ID=${RUN_ID}
+AGD_RUN_BUNDLE=$(basename "${BUNDLE_DIR}")
+AGD_RUN_DOCKER_VERSION=${AGD_BUNDLE_DOCKER_VERSION:-unknown}
+AGD_RUN_DATA_ROOT=${AGD_DATA_ROOT}
+AGD_RUN_DATA_ROOT_PREEXISTED=${preexisted}
+AGD_RUN_CONTAINERD_ROOT=${AGD_CONTAINERD_ROOT}
+AGD_RUN_CONTAINERD_ROOT_PREEXISTED=${containerd_preexisted}
 EOF
 	state_set_status in-progress
 	STATE_STARTED=1
@@ -195,11 +195,11 @@ EOF
 }
 
 state_set_status() {
-	cat >"${DOK_STATE_DIR}/install.state" <<EOF
-DOK_STATE_LAST_RUN=${RUN_ID}
-DOK_STATE_STATUS=$1
-DOK_STATE_UPDATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-DOK_STATE_DATA_ROOT=${DOK_DATA_ROOT}
+	cat >"${AGD_STATE_DIR}/install.state" <<EOF
+AGD_STATE_LAST_RUN=${RUN_ID}
+AGD_STATE_STATUS=$1
+AGD_STATE_UPDATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+AGD_STATE_DATA_ROOT=${AGD_DATA_ROOT}
 EOF
 }
 
@@ -208,10 +208,10 @@ state_record_added_packages() {
 	added=$(LC_ALL=C comm -13 "${RUN_DIR}/packages.before" <(installed_packages))
 	printf '%s\n' "${added}" >"${RUN_DIR}/packages.added"
 	{
-		[[ -f "${DOK_STATE_DIR}/packages.installed" ]] && cat "${DOK_STATE_DIR}/packages.installed"
+		[[ -f "${AGD_STATE_DIR}/packages.installed" ]] && cat "${AGD_STATE_DIR}/packages.installed"
 		printf '%s\n' "${added}"
-	} | sed '/^$/d' | LC_ALL=C sort -u >"${DOK_STATE_DIR}/packages.installed.tmp"
-	mv "${DOK_STATE_DIR}/packages.installed.tmp" "${DOK_STATE_DIR}/packages.installed"
+	} | sed '/^$/d' | LC_ALL=C sort -u >"${AGD_STATE_DIR}/packages.installed.tmp"
+	mv "${AGD_STATE_DIR}/packages.installed.tmp" "${AGD_STATE_DIR}/packages.installed"
 	log_info "Packages added by this run: $(wc -w <<<"${added}")"
 }
 
@@ -219,8 +219,8 @@ state_record_added_packages() {
 # and as the "original" if the kit has never touched it before.
 backup_file() {
 	local path=$1 dest
-	for dest in "${RUN_DIR}/backup${path}" "${DOK_STATE_DIR}/original${path}"; do
-		if [[ "${dest}" == "${DOK_STATE_DIR}/original"* ]] && [[ -e "${dest}" || -e "${dest}.absent" ]]; then
+	for dest in "${RUN_DIR}/backup${path}" "${AGD_STATE_DIR}/original${path}"; do
+		if [[ "${dest}" == "${AGD_STATE_DIR}/original"* ]] && [[ -e "${dest}" || -e "${dest}.absent" ]]; then
 			continue
 		fi
 		mkdir -p "$(dirname "${dest}")"
@@ -238,17 +238,17 @@ backup_file() {
 on_exit() {
 	local rc=$?
 	[[ -n "${APT_TMP:-}" ]] && rm -rf "${APT_TMP}"
-	if ((rc == 0)) || ((STATE_STARTED == 0)) || [[ "${DOK_DRY_RUN}" == 1 ]]; then
+	if ((rc == 0)) || ((STATE_STARTED == 0)) || [[ "${AGD_DRY_RUN}" == 1 ]]; then
 		exit "${rc}"
 	fi
 	state_set_status failed || true
 	log_error "Installation failed (exit ${rc}) during run ${RUN_ID}"
-	if ((NO_ROLLBACK)) || ! is_true "${DOK_ROLLBACK_ON_FAILURE}"; then
+	if ((NO_ROLLBACK)) || ! is_true "${AGD_ROLLBACK_ON_FAILURE}"; then
 		log_warn "Rollback disabled. To roll back manually: sudo ${SCRIPT_DIR}/uninstall.sh --rollback ${RUN_ID}"
 		exit "${rc}"
 	fi
 	log_warn "Rolling back run ${RUN_ID}..."
-	if DOK_STATE_DIR=${DOK_STATE_DIR} DOK_LOG_FILE=${DOK_LOG_FILE} \
+	if AGD_STATE_DIR=${AGD_STATE_DIR} AGD_LOG_FILE=${AGD_LOG_FILE} \
 		"${SCRIPT_DIR}/uninstall.sh" --rollback "${RUN_ID}" --yes; then
 		log_warn "Rollback complete; the system is back to its pre-install state"
 		exit "${rc}"
@@ -264,8 +264,8 @@ dump_daemon_diagnostics() {
 
 wait_for_docker() {
 	local i
-	[[ "${DOK_DRY_RUN}" == 1 ]] && return 0
-	for ((i = 0; i < DOK_DAEMON_TIMEOUT; i++)); do
+	[[ "${AGD_DRY_RUN}" == 1 ]] && return 0
+	for ((i = 0; i < AGD_DAEMON_TIMEOUT; i++)); do
 		if docker info >/dev/null 2>&1; then
 			log_info "Docker daemon is responding (after ${i}s)"
 			return 0
@@ -303,7 +303,7 @@ apt_offline_opts() {
 install_packages_apt() {
 	local repo="${BUNDLE_DIR}/debs"
 	[[ -f "${repo}/Packages" ]] || die "Bundle has no debs/Packages index" "${EXIT_INSTALL}"
-	APT_TMP=$(mktemp -d "${TMPDIR:-/tmp}/dok-apt.XXXXXX")
+	APT_TMP=$(mktemp -d "${TMPDIR:-/tmp}/agd-apt.XXXXXX")
 	mkdir -p "${APT_TMP}/lists/partial" "${APT_TMP}/cache/archives/partial" "${APT_TMP}/empty"
 	# trusted=yes: authenticity of the repo comes from SHA256SUMS (+ GPG) verified
 	# in step 2, which covers Packages, Release and every .deb.
@@ -312,7 +312,7 @@ install_packages_apt() {
 	apt_offline_opts "${APT_TMP}"
 
 	local -a specs
-	read -r -a specs <<<"${DOK_BUNDLE_INSTALL_SPECS:?bundle.env has no DOK_BUNDLE_INSTALL_SPECS}"
+	read -r -a specs <<<"${AGD_BUNDLE_INSTALL_SPECS:?bundle.env has no AGD_BUNDLE_INSTALL_SPECS}"
 
 	log_info "Indexing local repository ${repo}"
 	local out
@@ -321,7 +321,7 @@ install_packages_apt() {
 	fi
 	log_debug "${out}"
 
-	if [[ "${DOK_DRY_RUN}" == 1 ]]; then
+	if [[ "${AGD_DRY_RUN}" == 1 ]]; then
 		if ! out=$(apt-get "${APT_OPTS[@]}" -s -y --no-install-recommends install "${specs[@]}" 2>&1); then
 			apt_fail "apt simulation failed" "${out}"
 		fi
@@ -375,7 +375,7 @@ install_packages_dpkg() {
 	fi
 	log_info "dpkg will install ${#todo[@]} package(s)"
 	# One dpkg invocation: dpkg unpacks everything, then configures in dependency order.
-	if ! dok_run env DEBIAN_FRONTEND=noninteractive dpkg --force-confold -i "${todo[@]}"; then
+	if ! agd_run env DEBIAN_FRONTEND=noninteractive dpkg --force-confold -i "${todo[@]}"; then
 		die "dpkg -i failed; unmet dependencies usually mean the target needs --installer apt" "${EXIT_INSTALL}"
 	fi
 }
@@ -384,19 +384,19 @@ install_packages_dpkg() {
 # Daemon and configuration
 # ---------------------------------------------------------------------------
 start_daemon() {
-	dok_run systemctl daemon-reload
-	dok_run systemctl start containerd.service
-	dok_run systemctl start docker.service
+	agd_run systemctl daemon-reload
+	agd_run systemctl start containerd.service
+	agd_run systemctl start docker.service
 	wait_for_docker || die "Docker daemon failed to start with package defaults" "${EXIT_INSTALL}"
 }
 
 warn_storage_switch() {
-	local root=${DOK_DATA_ROOT}
-	if [[ "${DOK_STORAGE_DRIVER}" == containerd && -d "${root}/overlay2" ]] &&
+	local root=${AGD_DATA_ROOT}
+	if [[ "${AGD_STORAGE_DRIVER}" == containerd && -d "${root}/overlay2" ]] &&
 		[[ -n "$(ls -A "${root}/overlay2" 2>/dev/null)" ]]; then
 		log_warn "Existing overlay2 data in ${root}: images/containers there are hidden (not deleted) while the containerd image store is active"
 	fi
-	if [[ "${DOK_STORAGE_DRIVER}" == overlay2 && -d /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots ]] &&
+	if [[ "${AGD_STORAGE_DRIVER}" == overlay2 && -d /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots ]] &&
 		[[ -n "$(ls -A /var/lib/containerd/io.containerd.snapshotter.v1.overlayfs/snapshots 2>/dev/null)" ]]; then
 		log_warn "Existing containerd image store data found: those images are hidden (not deleted) while overlay2 is active"
 	fi
@@ -436,7 +436,7 @@ migrate_containerd_config() {
 	if containerd --config "${file}" config migrate >"${migrated}" 2>/dev/null && [[ -s "${migrated}" ]]; then
 		schema=$(awk -F' = ' '$1 == "version" { print $2; exit }' "${migrated}")
 		{
-			printf '# Managed by docker-offline-kit: rendered from config/containerd-config.toml.tmpl,\n'
+			printf '# Managed by airgap-docker: rendered from config/containerd-config.toml.tmpl,\n'
 			printf '# then converted to schema version %s with `containerd config migrate`.\n' "${schema:-?}"
 			printf '# Local edits are overwritten by the next install; use --config to change values.\n'
 			printf '# Drop-in files in /etc/containerd/conf.d/ (if imported below) survive reinstalls.\n\n'
@@ -449,7 +449,7 @@ migrate_containerd_config() {
 	rm -f "${migrated}"
 	containerd --config "${file}" config dump >/dev/null 2>&1 ||
 		die "Rendered containerd config.toml rejected by 'containerd config dump'" "${EXIT_CONFIG}"
-	grep -q 'SystemdCgroup = true' "${file}" || [[ "${DOK_CONTAINERD_SYSTEMD_CGROUP}" != true ]] ||
+	grep -q 'SystemdCgroup = true' "${file}" || [[ "${AGD_CONTAINERD_SYSTEMD_CGROUP}" != true ]] ||
 		die "SystemdCgroup=true was lost while converting the containerd config" "${EXIT_CONFIG}"
 	log_info "containerd config.toml validated"
 }
@@ -469,7 +469,7 @@ show_diff() {
 
 apply_config() {
 	local tmp
-	tmp=$(mktemp -d "${TMPDIR:-/tmp}/dok-cfg.XXXXXX")
+	tmp=$(mktemp -d "${TMPDIR:-/tmp}/agd-cfg.XXXXXX")
 	render_configs "${tmp}"
 	warn_storage_switch
 
@@ -485,7 +485,7 @@ apply_config() {
 	show_diff "${DAEMON_JSON}" "${tmp}/daemon.json"
 	((write_containerd)) && show_diff "${CONTAINERD_TOML}" "${tmp}/config.toml"
 
-	if [[ "${DOK_DRY_RUN}" == 1 ]]; then
+	if [[ "${AGD_DRY_RUN}" == 1 ]]; then
 		log_info "[dry-run] would write ${DAEMON_JSON}$( ((write_containerd)) && echo " and ${CONTAINERD_TOML}") and restart containerd + docker"
 		rm -rf "${tmp}"
 		return 0
@@ -506,19 +506,19 @@ apply_config() {
 }
 
 enable_and_check() {
-	dok_run systemctl enable containerd.service docker.service docker.socket
-	[[ "${DOK_DRY_RUN}" == 1 ]] && return 0
+	agd_run systemctl enable containerd.service docker.service docker.socket
+	[[ "${AGD_DRY_RUN}" == 1 ]] && return 0
 
 	local info
 	info=$(docker info --format '{{.ServerVersion}}|{{.Driver}}|{{.CgroupDriver}}|{{.CgroupVersion}}' 2>/dev/null) ||
 		die "docker info failed after enabling services" "${EXIT_INSTALL}"
 	IFS='|' read -r server driver cgdriver cgversion <<<"${info}"
 	log_info "Docker ${server}: storage=${driver} cgroup-driver=${cgdriver} cgroup=v${cgversion}"
-	if [[ -n "${DOK_BUNDLE_DOCKER_VERSION:-}" && "${server}" != "${DOK_BUNDLE_DOCKER_VERSION}" ]]; then
-		log_warn "Running daemon is ${server}, bundle contains ${DOK_BUNDLE_DOCKER_VERSION}"
+	if [[ -n "${AGD_BUNDLE_DOCKER_VERSION:-}" && "${server}" != "${AGD_BUNDLE_DOCKER_VERSION}" ]]; then
+		log_warn "Running daemon is ${server}, bundle contains ${AGD_BUNDLE_DOCKER_VERSION}"
 	fi
-	if ((!NO_CONFIG)) && [[ "${cgdriver}" != "${DOK_CGROUP_DRIVER}" ]]; then
-		die "Daemon reports cgroup driver '${cgdriver}', expected '${DOK_CGROUP_DRIVER}'" "${EXIT_CONFIG}"
+	if ((!NO_CONFIG)) && [[ "${cgdriver}" != "${AGD_CGROUP_DRIVER}" ]]; then
+		die "Daemon reports cgroup driver '${cgdriver}', expected '${AGD_CGROUP_DRIVER}'" "${EXIT_CONFIG}"
 	fi
 	log_info "$(docker buildx version 2>/dev/null || echo 'buildx: NOT available')"
 	log_info "$(docker compose version 2>/dev/null || echo 'compose: NOT available')"
@@ -528,19 +528,19 @@ enable_and_check() {
 # Main
 # ---------------------------------------------------------------------------
 main() {
-	trap dok_on_err ERR
+	trap agd_on_err ERR
 	parse_args "$@"
 	load_config
 
-	if [[ "${DOK_DRY_RUN}" != 1 ]]; then
-		log_init_file "${DOK_LOG_DIR}/install-$(dok_timestamp).log" ||
-			log_warn "Could not create log file in ${DOK_LOG_DIR}"
+	if [[ "${AGD_DRY_RUN}" != 1 ]]; then
+		log_init_file "${AGD_LOG_DIR}/install-$(agd_timestamp).log" ||
+			log_warn "Could not create log file in ${AGD_LOG_DIR}"
 	fi
-	log_info "docker-offline-kit install: bundle $(basename "${BUNDLE_DIR}") (Docker ${DOK_BUNDLE_DOCKER_VERSION:-?}, installer=${DOK_INSTALLER}$( [[ "${DOK_DRY_RUN}" == 1 ]] && echo ', DRY RUN'))"
+	log_info "airgap-docker install: bundle $(basename "${BUNDLE_DIR}") (Docker ${AGD_BUNDLE_DOCKER_VERSION:-?}, installer=${AGD_INSTALLER}$( [[ "${AGD_DRY_RUN}" == 1 ]] && echo ', DRY RUN'))"
 	[[ -d "${BUNDLE_DIR}/debs" ]] || die "No debs/ directory next to install.sh: run this from an extracted bundle, not the git checkout" "${EXIT_USAGE}"
 
 	log_step 1 "${TOTAL_STEPS}" "Preflight checks"
-	if [[ "${DOK_DRY_RUN}" == 1 && "${DOK_EUID:-${EUID}}" -ne 0 ]]; then
+	if [[ "${AGD_DRY_RUN}" == 1 && "${AGD_EUID:-${EUID}}" -ne 0 ]]; then
 		log_warn "preflight: not root (allowed for --dry-run only)"
 		preflight_commands
 		preflight_os
@@ -561,31 +561,31 @@ main() {
 		((REQUIRE_SIG)) && vargs+=(--require-signature)
 		[[ -n "${CLI_FINGERPRINT}" ]] && vargs+=(--fingerprint "${CLI_FINGERPRINT}")
 		[[ -n "${CLI_KEY}" ]] && vargs+=(--key "${CLI_KEY}")
-		[[ "${DOK_LOG_LEVEL}" == DEBUG ]] && vargs+=(--verbose)
+		[[ "${AGD_LOG_LEVEL}" == DEBUG ]] && vargs+=(--verbose)
 		"${SCRIPT_DIR}/verify.sh" "${vargs[@]}" || die "Bundle verification failed; nothing was changed" "${EXIT_VERIFY}"
 	fi
 
-	if [[ "${DOK_DRY_RUN}" != 1 ]]; then
-		mkdir -p "$(dirname "${DOK_STATE_DIR}")"
-		exec 9>"${DOK_STATE_DIR}.lock"
-		flock -n 9 || die "Another docker-offline-kit install/uninstall is running" "${EXIT_PREFLIGHT}"
+	if [[ "${AGD_DRY_RUN}" != 1 ]]; then
+		mkdir -p "$(dirname "${AGD_STATE_DIR}")"
+		exec 9>"${AGD_STATE_DIR}.lock"
+		flock -n 9 || die "Another airgap-docker install/uninstall is running" "${EXIT_PREFLIGHT}"
 	fi
 
 	trap on_exit EXIT
 
 	log_step 3 "${TOTAL_STEPS}" "Recording pre-install state"
-	if [[ "${DOK_DRY_RUN}" == 1 ]]; then
-		log_info "[dry-run] would record state in ${DOK_STATE_DIR}"
+	if [[ "${AGD_DRY_RUN}" == 1 ]]; then
+		log_info "[dry-run] would record state in ${AGD_STATE_DIR}"
 	else
 		state_init
 	fi
 
-	log_step 4 "${TOTAL_STEPS}" "Installing packages (${DOK_INSTALLER})"
-	"install_packages_${DOK_INSTALLER}"
-	[[ "${DOK_DRY_RUN}" == 1 ]] || state_record_added_packages
+	log_step 4 "${TOTAL_STEPS}" "Installing packages (${AGD_INSTALLER})"
+	"install_packages_${AGD_INSTALLER}"
+	[[ "${AGD_DRY_RUN}" == 1 ]] || state_record_added_packages
 
 	log_step 5 "${TOTAL_STEPS}" "Starting Docker with package defaults"
-	if [[ "${DOK_DRY_RUN}" == 1 ]] && ! command -v docker >/dev/null 2>&1; then
+	if [[ "${AGD_DRY_RUN}" == 1 ]] && ! command -v docker >/dev/null 2>&1; then
 		log_info "[dry-run] would start containerd.service and docker.service"
 	else
 		start_daemon
@@ -601,11 +601,11 @@ main() {
 	log_step 7 "${TOTAL_STEPS}" "Enabling services and final checks"
 	enable_and_check
 
-	if [[ "${DOK_DRY_RUN}" == 1 ]]; then
+	if [[ "${AGD_DRY_RUN}" == 1 ]]; then
 		log_info "Dry run complete: no changes were made"
 	else
 		state_set_status complete
-		log_info "Docker CE ${DOK_BUNDLE_DOCKER_VERSION:-} installed and running. Log: ${DOK_LOG_FILE:-n/a}"
+		log_info "Docker CE ${AGD_BUNDLE_DOCKER_VERSION:-} installed and running. Log: ${AGD_LOG_FILE:-n/a}"
 		log_info "Uninstall/revert with: sudo ${SCRIPT_DIR}/uninstall.sh"
 	fi
 }

@@ -6,10 +6,10 @@
 # Requires bash >= 4.4 (Ubuntu 24.04 ships 5.2). GNU coreutils are assumed on the
 # target (sha256sum, mktemp, stat); this is true for every supported target.
 
-if [[ -n "${_DOK_COMMON_SH:-}" ]]; then
+if [[ -n "${_AGD_COMMON_SH:-}" ]]; then
 	return 0
 fi
-_DOK_COMMON_SH=1
+_AGD_COMMON_SH=1
 
 # ---------------------------------------------------------------------------
 # Exit codes (documented in docs/USAGE.md#exit-codes). Keep in sync.
@@ -25,26 +25,26 @@ readonly EXIT_CONFIG=6
 readonly EXIT_ROLLBACK=7
 readonly EXIT_BUILD=8
 
-# Core packages every bundle must contain. Additional ones come from DOK_EXTRA_PACKAGES.
+# Core packages every bundle must contain. Additional ones come from AGD_EXTRA_PACKAGES.
 # shellcheck disable=SC2034
-readonly DOK_CORE_PACKAGES="docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
+readonly AGD_CORE_PACKAGES="docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
 
-: "${DOK_DRY_RUN:=0}"
+: "${AGD_DRY_RUN:=0}"
 
 # ---------------------------------------------------------------------------
 # Config loading
 # ---------------------------------------------------------------------------
 
-# dok_load_env <file> [override]
+# agd_load_env <file> [override]
 #
 # Parse a KEY=VALUE file WITHOUT executing it (no `source`, no eval). Only keys
-# matching ^DOK_[A-Z0-9_]+$ are accepted; anything else is rejected loudly so a
+# matching ^AGD_[A-Z0-9_]+$ are accepted; anything else is rejected loudly so a
 # typo never silently does nothing. Values may be wrapped in single or double
 # quotes; inline comments are not supported (a `#` inside a value is literal).
 #
 # Without "override", keys that are already set in the environment win, which
 # gives the precedence: CLI flags > --config file > environment > defaults.env.
-dok_load_env() {
+agd_load_env() {
 	local file=$1 mode=${2:-}
 	local line key value lineno=0
 	[[ -r "${file}" ]] || die "Config file not readable: ${file}" "${EXIT_USAGE}"
@@ -62,8 +62,8 @@ dok_load_env() {
 		fi
 		key=${BASH_REMATCH[1]}
 		value=${BASH_REMATCH[2]}
-		if [[ ! "${key}" =~ ^DOK_[A-Z0-9_]+$ ]]; then
-			die "${file}:${lineno}: unknown key '${key}' (only DOK_* keys are allowed)" "${EXIT_USAGE}"
+		if [[ ! "${key}" =~ ^AGD_[A-Z0-9_]+$ ]]; then
+			die "${file}:${lineno}: unknown key '${key}' (only AGD_* keys are allowed)" "${EXIT_USAGE}"
 		fi
 		if [[ "${value}" =~ ^\"(.*)\"$ ]] || [[ "${value}" =~ ^\'(.*)\'$ ]]; then
 			value=${BASH_REMATCH[1]}
@@ -77,21 +77,21 @@ dok_load_env() {
 	done <"${file}"
 }
 
-# dok_load_target <config-dir> - load config/targets/${DOK_TARGET}.env.
-dok_load_target() {
+# agd_load_target <config-dir> - load config/targets/${AGD_TARGET}.env.
+agd_load_target() {
 	local config_dir=$1
-	local target_file="${config_dir}/targets/${DOK_TARGET:?DOK_TARGET is not set}.env"
-	[[ -r "${target_file}" ]] || die "Unsupported target '${DOK_TARGET}' (no ${target_file})" "${EXIT_USAGE}"
-	dok_load_env "${target_file}"
+	local target_file="${config_dir}/targets/${AGD_TARGET:?AGD_TARGET is not set}.env"
+	[[ -r "${target_file}" ]] || die "Unsupported target '${AGD_TARGET}' (no ${target_file})" "${EXIT_USAGE}"
+	agd_load_env "${target_file}"
 }
 
 # ---------------------------------------------------------------------------
 # Execution helpers
 # ---------------------------------------------------------------------------
 
-# dok_run <cmd...> - execute, or only log when DOK_DRY_RUN=1.
-dok_run() {
-	if [[ "${DOK_DRY_RUN}" == 1 ]]; then
+# agd_run <cmd...> - execute, or only log when AGD_DRY_RUN=1.
+agd_run() {
+	if [[ "${AGD_DRY_RUN}" == 1 ]]; then
 		log_info "[dry-run] $*"
 		return 0
 	fi
@@ -99,9 +99,9 @@ dok_run() {
 	"$@"
 }
 
-# dok_on_err - ERR trap: name the failing command instead of exiting silently.
+# agd_on_err - ERR trap: name the failing command instead of exiting silently.
 # Commands run in conditionals and `die` (which uses exit) do not trigger it.
-dok_on_err() {
+agd_on_err() {
 	local rc=$?
 	log_error "Unexpected failure (exit ${rc}) in ${FUNCNAME[1]:-main}() at line ${BASH_LINENO[0]}: ${BASH_COMMAND}"
 }
@@ -155,14 +155,14 @@ render_template() {
 # Versions
 # ---------------------------------------------------------------------------
 
-# dok_match_docker_version <requested> - read candidate Debian versions on stdin
+# agd_match_docker_version <requested> - read candidate Debian versions on stdin
 # (e.g. the 3rd column of `apt-cache madison docker-ce`), print the first that
 # matches the requested stream. Input is expected newest-first (madison order).
 #
 #   requested "29"      matches 5:29.1.3-1~ubuntu.24.04~noble
 #   requested "29.1"    matches 5:29.1.3-1~ubuntu.24.04~noble
 #   requested "29.1.3"  matches 5:29.1.3-1~ubuntu.24.04~noble, not 5:29.1.30-...
-dok_match_docker_version() {
+agd_match_docker_version() {
 	local requested=$1 cand upstream
 	[[ "${requested}" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] ||
 		die "Invalid Docker version '${requested}' (expected MAJOR, MAJOR.MINOR or MAJOR.MINOR.PATCH)" "${EXIT_USAGE}"
@@ -178,8 +178,8 @@ dok_match_docker_version() {
 	return 1
 }
 
-# dok_upstream_version <debian-version> - 5:29.1.3-1~ubuntu.24.04~noble -> 29.1.3
-dok_upstream_version() {
+# agd_upstream_version <debian-version> - 5:29.1.3-1~ubuntu.24.04~noble -> 29.1.3
+agd_upstream_version() {
 	local v=${1#*:}
 	printf '%s\n' "${v%%-*}"
 }
@@ -199,13 +199,13 @@ json_escape() {
 	printf '%s' "${s}"
 }
 
-# dok_timestamp - UTC timestamp safe for file names.
-dok_timestamp() {
+# agd_timestamp - UTC timestamp safe for file names.
+agd_timestamp() {
 	date -u +%Y%m%dT%H%M%SZ
 }
 
-# dok_kit_version <repo-or-bundle-root> - contents of VERSION.
-dok_kit_version() {
+# agd_kit_version <repo-or-bundle-root> - contents of VERSION.
+agd_kit_version() {
 	local root=$1
 	if [[ -r "${root}/VERSION" ]]; then
 		tr -d '[:space:]' <"${root}/VERSION"

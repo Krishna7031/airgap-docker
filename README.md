@@ -1,151 +1,274 @@
-# docker-offline-kit
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo.svg" alt="airgap-docker" width="620">
+  </picture>
+</p>
 
-> Reproducible, verified, offline installation of Docker CE for air-gapped Linux environments.
+<p align="center">
+  <strong>Install Docker CE on air-gapped Linux with one verified bundle and one command.</strong><br>
+  The full dependency closure, checksums on every file, GPG signatures, a production-ready daemon config, and automatic rollback.
+</p>
 
-[![test](https://github.com/Krishna7031/docker-offline-kit/actions/workflows/test.yml/badge.svg)](https://github.com/Krishna7031/docker-offline-kit/actions/workflows/test.yml)
-[![build-bundle](https://github.com/Krishna7031/docker-offline-kit/actions/workflows/build-bundle.yml/badge.svg)](https://github.com/Krishna7031/docker-offline-kit/actions/workflows/build-bundle.yml)
-[![release](https://img.shields.io/github/v/release/Krishna7031/docker-offline-kit?sort=semver)](https://github.com/Krishna7031/docker-offline-kit/releases)
-[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+<p align="center">
+  <a href="https://github.com/Krishna7031/airgap-docker/actions/workflows/test.yml"><img alt="tests" src="https://github.com/Krishna7031/airgap-docker/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://github.com/Krishna7031/airgap-docker/actions/workflows/build-bundle.yml"><img alt="weekly bundle build" src="https://github.com/Krishna7031/airgap-docker/actions/workflows/build-bundle.yml/badge.svg"></a>
+  <a href="https://github.com/Krishna7031/airgap-docker/releases"><img alt="latest release" src="https://img.shields.io/github/v/release/Krishna7031/airgap-docker?sort=semver&label=release"></a>
+  <img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu-24.04_LTS-E95420?logo=ubuntu&logoColor=white">
+  <img alt="Docker CE 29.x" src="https://img.shields.io/badge/Docker_CE-29.x-2496ED">
+  <a href="LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+</p>
 
-docker-offline-kit turns "copy some `.deb` files onto a USB stick and hope" into one
-repeatable procedure. On a connected machine, one command resolves the **complete
-dependency closure** of Docker CE against a clean image of the target OS, and packs it into a
-single checksummed, optionally GPG-signed bundle. On the air-gapped host, one command checks
-that the host matches, verifies the bundle, installs with no network access, applies a
-production-ready daemon configuration, proves the daemon starts, and **rolls itself back**
-if anything fails partway.
+<p align="center">
+  <a href="#-quick-start">Quick start</a> ·
+  <a href="#-why-airgap-docker">Why</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-verify-before-you-trust">Verification</a> ·
+  <a href="docs/USAGE.md">Docs</a> ·
+  <a href="#-roadmap">Roadmap</a>
+</p>
 
-*Not affiliated with or endorsed by Docker, Inc. "Docker" is a trademark of Docker, Inc.*
-
-## Why this exists
-
-Installing Docker without internet access is a recurring problem with no good answer:
-
-- **The guidance is scattered.** Docker's docs cover "download the .debs and `dpkg -i` them",
-  and forum answers and gists cover the rest. Each one stops at a different point and few are maintained.
-- **Manual `dpkg -i` is fragile.** Download `docker-ce` and you are missing `containerd.io`;
-  add it and the target lacks `libltdl7` or `iptables`; fix that and the next minor release
-  pulls in something else. Worse, blindly running `dpkg -i *.deb` can **downgrade** libraries
-  that are newer on the target.
-- **Nothing proves what was installed.** A USB stick of loose `.deb` files has no manifest,
-  no checksum list and no signature, which is a problem in regulated or classified environments.
-- **Configuration is left as an exercise.** Log rotation, cgroup driver, storage driver and
-  BuildKit are each a separate wiki page, and getting one wrong causes a bad night later.
-
-This project makes one target excellent rather than many targets mediocre.
-
-## Quick start
-
-**1. On a connected machine** (needs `docker` or `podman`, GNU `tar`):
+---
 
 ```bash
-git clone https://github.com/Krishna7031/docker-offline-kit.git && cd docker-offline-kit
-make bundle            # -> dist/docker-offline-kit-<kit>-docker<ver>-ubuntu-24.04-amd64.tar.gz
+# On a machine with internet
+make bundle
+
+# On the air-gapped server
+tar -xzf airgap-docker-*.tar.gz && cd airgap-docker-*/ && sudo ./install.sh
 ```
 
-Or skip building and download a signed bundle from
-[Releases](https://github.com/Krishna7031/docker-offline-kit/releases).
+That's the whole workflow. Everything else in this README explains why you can trust those two commands.
 
-**2. On the air-gapped Ubuntu 24.04 host**, after carrying the `.tar.gz` (and `.sha256`/`.asc`) across:
+## ✨ Highlights
+
+| | |
+|---|---|
+| 📦 **Complete** | Resolves the *full* transitive dependency closure inside a clean Ubuntu 24.04 container, so the result doesn't depend on what your build machine happens to have installed. |
+| 🔐 **Verified** | `SHA256SUMS` covers every file, and files that *aren't* listed are rejected. Signatures are GPG-checked against a pinned fingerprint, and releases carry GitHub build-provenance attestations. |
+| 🛡️ **Safe** | Preflight checks before anything changes. apt installs only what's missing and **never downgrades**. On any failure after packages start changing, an **automatic rollback** runs. `--dry-run` shows exactly what would happen. |
+| ⚙️ **Configured** | systemd cgroup driver, rotated logs, BuildKit on, overlay2 (or the containerd image store), live-restore. Each file is validated by `dockerd`/`containerd` *before* it is written. |
+| 🔁 **Reproducible** | The Docker version is one variable (`29`, `29.4`, `29.4.1`). Archives are byte-for-byte reproducible, and `manifest.json` records every package, version, hash and the source commit. |
+| 🪶 **Zero target dependencies** | Pure bash on a stock Ubuntu Server. No Python, Ansible, `jq` or agents, and no network calls on the target, ever. |
+
+## 🤔 Why airgap-docker?
+
+Getting Docker onto a server with no internet access is a problem every platform team meets
+eventually, and the usual answers are a gist, a forum thread, and an afternoon:
+
+- **"Just download the .debs."** Then `containerd.io` is missing. Then `iptables`. Then a library that only a fresh server lacks. Each Docker release changes the list again.
+- **`dpkg -i *.deb`** can silently **downgrade** libraries that are newer on the target, and leaves half-configured packages behind when it fails.
+- **Loose files on a USB stick** have no manifest, no checksum list and no signature, which is a hard sell in regulated or classified environments.
+- **The config is an afterthought.** Without log rotation, one chatty container fills `/var`, and cgroup driver mismatches surface months later.
+
+| | Manual `.deb` copy | Local apt mirror | **airgap-docker** |
+|---|:---:|:---:|:---:|
+| Complete dependency closure | ⚠️ trial and error | ✅ (whole repo, GBs) | ✅ (only what Docker needs, ~120 MB) |
+| No downgrades of host libraries | ❌ | ✅ | ✅ |
+| Checksums + signature of everything shipped | ❌ | ⚠️ repo-level only | ✅ per file, plus unlisted-file detection |
+| Production daemon config | ❌ | ❌ | ✅ validated before install |
+| Preflight, health check, rollback | ❌ | ❌ | ✅ |
+| Dry run with config diff | ❌ | ❌ | ✅ |
+| Setup effort on the secure side | high | high (mirror infra) | one command |
+
+## 🚀 Quick start
+
+### 1. Get a bundle (connected machine)
+
+**Download** a signed bundle from [Releases](https://github.com/Krishna7031/airgap-docker/releases), or **build** your own (needs `docker` or `podman` and GNU `tar`):
 
 ```bash
-tar -xzf docker-offline-kit-*.tar.gz && cd docker-offline-kit-*/ && sudo ./install.sh
+git clone https://github.com/Krishna7031/airgap-docker.git && cd airgap-docker
+make bundle                          # newest Docker 29.x
+make bundle DOCKER_VERSION=29.4.1    # or pin an exact release
 ```
 
-Add `--dry-run` first to see exactly what will happen. The full walkthrough, including USB
-transfer and verification, is in [docs/USAGE.md](docs/USAGE.md).
-
-## Compatibility matrix
-
-| Target OS | Codename | Arch | Status |
-|---|---|---|---|
-| Ubuntu 24.04 LTS | noble | amd64 | ✅ Supported (Phase 1) |
-| Ubuntu 24.04 LTS | noble | arm64 | 🗓 Phase 2 |
-| Ubuntu 22.04 LTS / Debian 12 | jammy / bookworm | amd64 | 🗓 Phase 2 (add a `config/targets/*.env`) |
-| RHEL / Rocky / Alma | — | — | 🗓 Phase 2 (needs an rpm backend) |
-
-The **build** machine can be any Linux or macOS host with docker/podman: resolution happens
-inside a clean `ubuntu:24.04` container, so the build host's own OS doesn't matter.
-
-### Supported versions
-
-| Component | Version in bundle | How it's chosen |
-|---|---|---|
-| Docker CE (`docker-ce`, `docker-ce-cli`) | 29.x (newest at build time) | `DOK_DOCKER_VERSION=29` in [`config/defaults.env`](config/defaults.env); pin `29.1` or `29.1.3`, or override with `--docker-version` |
-| containerd (`containerd.io`) | newest in Docker's repo | recorded in `manifest.json` |
-| Buildx plugin, Compose plugin | newest in Docker's repo | recorded in `manifest.json` |
-| `pigz` | Ubuntu archive | `DOK_EXTRA_PACKAGES` |
-
-Moving to the next major stream is a one-line change to `DOK_DOCKER_VERSION`.
-
-## What `install.sh` does
-
-1. **Preflight:** root, Ubuntu 24.04, amd64, systemd as init, free space, healthy dpkg
-   database, no conflicting `docker.io`/`podman-docker`/`containerd`/`runc` packages.
-2. **Verify:** every file against `SHA256SUMS` (and rejects files that are *not* listed),
-   plus the GPG signature when present.
-3. **Record state** for rollback (installed packages, config backups, data dirs).
-4. **Install** from the bundle as a private, local apt repository: apt installs only what
-   this host lacks and never downgrades. A `--installer dpkg` mode is also available.
-5. **Start** containerd + Docker with package defaults and wait for `docker info`.
-6. **Configure:** `daemon.json` (systemd cgroups, overlay2, rotated logs, BuildKit, live-restore)
-   and containerd `config.toml` (SystemdCgroup), validated by `dockerd --validate` and
-   `containerd config dump` *before* they are installed. Then restart and re-check.
-7. **Enable** services, confirm the cgroup driver, buildx and compose.
-
-If a step after (3) fails, `uninstall.sh --rollback <run>` runs automatically. Every line is
-timestamped in `/var/log/docker-offline-kit/`. Exit codes are documented in
-[docs/USAGE.md](docs/USAGE.md#exit-codes).
-
-## Verifying the bundle
-
-Integrity alone (did the file survive the USB stick?):
-
-```bash
-sha256sum -c docker-offline-kit-*.tar.gz.sha256
+```text
+dist/
+├── airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz
+├── airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz.sha256
+└── airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz.asc     # when signed
 ```
 
-Authenticity (did it come from this project?). Get the fingerprint **from this README on
-GitHub, not from the bundle**:
+### 2. Carry it across
+
+USB stick, data diode, cross-domain solution: anything that moves files. Take all three files.
+
+### 3. Install (air-gapped Ubuntu 24.04)
 
 ```bash
-./verify.sh --tarball docker-offline-kit-*.tar.gz \
+sha256sum -c airgap-docker-*.tar.gz.sha256
+tar -xzf airgap-docker-*.tar.gz && cd airgap-docker-*/
+sudo ./install.sh --dry-run     # preview: preflight, verification, apt plan, config diff
+sudo ./install.sh               # do it
+```
+
+<details>
+<summary><b>What a successful install looks like</b> (abbreviated)</summary>
+
+```text
+[INFO ] ==> [1/7] Preflight checks
+[INFO ] preflight: OS ubuntu 24.04 (noble) matches bundle target
+[INFO ] preflight: systemd is init
+[INFO ] preflight: cgroup v2 (unified) detected
+[INFO ] preflight: no conflicting packages
+[INFO ] ==> [2/7] Verifying bundle
+[INFO ] SHA256SUMS OK: 41 files verified, no unlisted files
+[INFO ] GPG signature OK: SHA256SUMS.asc signed by pinned key 0123…CDEF
+[INFO ] ==> [3/7] Recording pre-install state
+[INFO ] ==> [4/7] Installing packages (apt)
+[INFO ] Packages added by this run: 14
+[INFO ] ==> [5/7] Starting Docker with package defaults
+[INFO ] Docker daemon is responding (after 2s)
+[INFO ] ==> [6/7] Applying configuration
+[INFO ] daemon.json validated by dockerd
+[INFO ] containerd config.toml validated
+[INFO ] ==> [7/7] Enabling services and final checks
+[INFO ] Docker 29.4.1: storage=overlay2 cgroup-driver=systemd cgroup=v2
+[INFO ] Docker CE 29.4.1 installed and running.
+```
+</details>
+
+Changed your mind? `sudo ./uninstall.sh` removes exactly what was added and restores your previous config. Your images stay unless you ask otherwise.
+
+## 🧭 How it works
+
+```mermaid
+flowchart LR
+    subgraph C["🌐 Connected builder"]
+        R["Docker apt repo<br/>(pinned key)"] --> B
+        U["Ubuntu archive"] --> B
+        B["build-bundle.sh<br/>clean ubuntu:24.04 container"] --> T["bundle.tar.gz<br/>+ .sha256 + .asc"]
+    end
+    T -->|"USB · diode · CDS"| V
+    subgraph A["🔒 Air-gapped Ubuntu 24.04"]
+        V["verify.sh<br/>SHA256 + GPG"] --> I["install.sh<br/>preflight → install → configure"]
+        I --> D["docker.service ✅"]
+        I -. "any failure" .-> X["automatic rollback"]
+    end
+```
+
+**On the builder,** dependencies are resolved against the container's *pristine* package state, so nothing the target needs is skipped. Docker's repository key is checked against a pinned fingerprint. The result is a local apt repository plus a manifest, checksums and an optional signature, packed into a reproducible tarball.
+
+**On the target,** apt uses *only* the bundle (isolated sources, lists and cache, with system apt config untouched). It installs what's missing, refuses downgrades, then proves Docker starts before and after configuration. Every run records its own state, so a rollback undoes that run and nothing else.
+
+Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## ⚙️ What gets configured
+
+```json
+{
+  "exec-opts": ["native.cgroupdriver=systemd"],
+  "storage-driver": "overlay2",
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "3" },
+  "live-restore": true,
+  "features": { "buildkit": true, "containerd-snapshotter": false }
+}
+```
+
+Plus containerd with `SystemdCgroup = true` and its unused CRI plugin disabled, converted to your containerd's native config schema. Every value is a knob; put yours in a file **outside** the bundle so checksums stay valid:
+
+```bash
+cat > /root/site.env <<'EOF'
+AGD_DATA_ROOT=/srv/docker
+AGD_LOG_MAX_SIZE=50m
+AGD_STORAGE_DRIVER=containerd     # Docker 29's own default image store
+EOF
+sudo ./install.sh --config /root/site.env --dry-run
+```
+
+Prefer your own `daemon.json`? `sudo ./install.sh --no-config`. Every setting and the reason for it: [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## 🔐 Verify before you trust
+
+```bash
+./verify.sh --tarball airgap-docker-*.tar.gz \
   --key release-signing-key.asc \
   --fingerprint <FINGERPRINT> --require-signature
+
+gh attestation verify airgap-docker-*.tar.gz --repo Krishna7031/airgap-docker
 ```
 
-**Release signing key fingerprint:** *not published yet. The first signed release will list it
-here.* See [keys/README.md](keys/README.md) and [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).
+> **Release signing key fingerprint:** *to be published with the first signed release.*
+>
+> Take the fingerprint from this page on GitHub, **never from inside the bundle**: a key that travels with the files can be swapped with them. The threat model, what is and isn't protected, and key management are in [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).
 
-Each release also carries a GitHub build-provenance attestation:
-`gh attestation verify <bundle>.tar.gz --repo Krishna7031/docker-offline-kit`.
+## 🧩 Compatibility
 
-## Documentation
+| Target | Arch | Docker | Status |
+|---|---|---|---|
+| Ubuntu 24.04 LTS (noble) | amd64 | 29.x | ✅ supported |
+| Ubuntu 24.04 LTS (noble) | arm64 | 29.x | 🗓 planned |
+| Ubuntu 22.04 · Debian 12/13 | amd64 | 29.x | 🗓 planned |
+| RHEL · Rocky · Alma | amd64 | 29.x | 🗓 planned |
 
-| Doc | Contents |
+Bundled: `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin`, `pigz`, and all their dependencies.
+The **build machine** can be any Linux or macOS host with docker or podman.
+
+## 📚 Documentation
+
+| | |
 |---|---|
-| [USAGE.md](docs/USAGE.md) | Step-by-step walkthrough with sample output, USB transfer, flags, exit codes |
-| [CONFIGURATION.md](docs/CONFIGURATION.md) | Every setting applied, why, and how to override it |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Two-machine flow, bundle layout, design decisions |
-| [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Concrete failure modes with root cause and fix |
-| [SECURITY-MODEL.md](docs/SECURITY-MODEL.md) | Threat model, what is and isn't protected, key management |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Adding a distro, coding standards, tests, DCO |
+| [Usage](docs/USAGE.md) | Full walkthrough, USB transfer, every flag, exit codes |
+| [Configuration](docs/CONFIGURATION.md) | Every setting applied, why, and how to override it |
+| [Architecture](docs/ARCHITECTURE.md) | Two-machine flow, bundle layout, design decisions |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | 14 real failure modes with root cause and fix |
+| [Security model](docs/SECURITY-MODEL.md) | Threat model, out-of-band verification, key management |
 
-## Next steps (Phase 2 candidates)
+## ❓ FAQ
 
-- **More Debian-family targets:** Ubuntu 22.04, Debian 12/13. Mostly a new `config/targets/*.env`
-  and CI matrix entries; see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-new-distro-or-version).
-- **ARM64** (`arm64` bundles built under QEMU or on native arm runners).
-- **RHEL / Rocky / Alma** via an rpm backend (`dnf download --resolve` + a local `createrepo` repo).
-- **Image seeding:** an optional `images/` payload (`docker save` of base images, a `registry:2` image)
-  so the first workload can run offline too.
-- **Kubernetes bootstrap:** kubeadm/kubelet/kubectl + CRI-enabled containerd, building on the
-  `SystemdCgroup` and `DOK_CONTAINERD_ENABLE_CRI` groundwork already here.
-- **VM-level end-to-end tests** (full systemd boot, real service start, rollback) in CI.
-- **SBOM** (SPDX/CycloneDX) per bundle, alongside the existing provenance attestation.
+<details>
+<summary><b>Does the air-gapped server need any network access at all?</b></summary>
 
-The Compose plugin is already part of Phase 1 (`docker-compose-plugin`).
+No. `install.sh` makes no network connections. apt is pointed only at the bundle's local repository, in a temporary directory, with your system's apt sources untouched.
+</details>
 
-## License
+<details>
+<summary><b>What if Docker is already installed?</b></summary>
 
-[Apache License 2.0](LICENSE). Copyright 2026 Sai Krishna and contributors.
+If the bundle is newer, it upgrades in place (`live-restore` keeps containers running). If the installed Docker is newer than the bundle, it refuses to downgrade and tells you why. Ubuntu's own `docker.io` package conflicts with Docker CE; preflight detects it and tells you how to remove it.
+</details>
+
+<details>
+<summary><b>Why not just run a local apt mirror?</b></summary>
+
+If you already run one, use it. airgap-docker is for the far more common case where standing up mirror infrastructure on the secure side isn't an option, and you need one auditable artifact that a reviewer can sign off on.
+</details>
+
+<details>
+<summary><b>Can I edit the config inside the bundle?</b></summary>
+
+Don't. Any change breaks `SHA256SUMS`, and that's deliberate. Put overrides in a separate file and pass it with `--config`.
+</details>
+
+<details>
+<summary><b>Is this an official Docker project?</b></summary>
+
+No. It's an independent community project that installs the official, unmodified Docker CE packages from Docker's own repository.
+</details>
+
+## 🗺 Roadmap
+
+- [x] Ubuntu 24.04 · amd64 · Docker CE 29.x
+- [x] Signed bundles, provenance attestations, offline install test in CI
+- [ ] Ubuntu 22.04 and Debian 12/13 targets
+- [ ] arm64 bundles
+- [ ] RHEL / Rocky / Alma (rpm backend)
+- [ ] Optional image payload (`docker save` of base images, a local registry)
+- [ ] Kubernetes bootstrap (kubeadm + CRI-enabled containerd)
+- [ ] Full-VM end-to-end tests in CI · SBOM per bundle
+
+Want something higher on the list? [Open an issue](https://github.com/Krishna7031/airgap-docker/issues) and say what your environment needs.
+
+## 🤝 Contributing
+
+Bug reports, new targets and docs fixes are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); `make test-docker` runs the whole lint and test suite with nothing but Docker installed. Security issues go to [private reporting](SECURITY.md), please.
+
+If airgap-docker saves you an afternoon, a ⭐ helps the next person find it.
+
+## 📄 License
+
+[Apache License 2.0](LICENSE) © 2026 Sai Krishna and contributors.
+
+<sub>airgap-docker is not affiliated with or endorsed by Docker, Inc. Docker and the Docker logo are trademarks of Docker, Inc.</sub>

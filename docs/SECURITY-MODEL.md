@@ -1,6 +1,6 @@
 # Security model
 
-This document states what docker-offline-kit protects against, what it does not, and
+This document states what airgap-docker protects against, what it does not, and
 which parts of the trust chain are your responsibility. Report vulnerabilities as described
 in [SECURITY.md](../SECURITY.md).
 
@@ -28,7 +28,7 @@ Ubuntu archive ───────▶ (clean container)   (every file)   (rele
    signer against a **pinned fingerprint**.
 4. **Provenance.** Releases built by `release.yml` carry a GitHub build-provenance
    attestation (Sigstore) that binds the tarball's digest to the workflow, commit and
-   repository: `gh attestation verify <tarball> --repo Krishna7031/docker-offline-kit`.
+   repository: `gh attestation verify <tarball> --repo Krishna7031/airgap-docker`.
    Run this on the connected side.
 
 ## Threat model
@@ -80,19 +80,19 @@ identity.
 
 ```bash
 # On an offline, trusted machine
-gpg --quick-gen-key "docker-offline-kit releases <you@example.com>" ed25519 cert 3y
+gpg --quick-gen-key "airgap-docker releases <you@example.com>" ed25519 cert 3y
 FPR=$(gpg --with-colons --list-keys you@example.com | awk -F: '$1=="fpr"{print $10; exit}')
 gpg --quick-add-key "$FPR" ed25519 sign 1y
 
 # Public key + fingerprint into the repo (the published trust anchor)
 gpg --armor --export "$FPR" > keys/release-signing-key.asc
-sed -i "s/^DOK_SIGNING_KEY_FINGERPRINT=.*/DOK_SIGNING_KEY_FINGERPRINT=$FPR/" config/defaults.env
+sed -i "s/^AGD_SIGNING_KEY_FINGERPRINT=.*/AGD_SIGNING_KEY_FINGERPRINT=$FPR/" config/defaults.env
 # ...and put the fingerprint in README.md "Verifying the bundle".
 
 # Secret SUBKEY only (the '!' selects just that subkey) for the CI secret
 SUB=$(gpg --with-colons --list-keys "$FPR" | awk -F: '$1=="fpr"{n++} n==2{print $10; exit}')
 gpg --armor --export-secret-subkeys "${SUB}!" > ci-subkey.asc
-# Add as repo secrets DOK_GPG_PRIVATE_KEY (file contents) and DOK_GPG_PASSPHRASE; then shred ci-subkey.asc
+# Add as repo secrets AGD_GPG_PRIVATE_KEY (file contents) and AGD_GPG_PASSPHRASE; then shred ci-subkey.asc
 ```
 
 `verify.sh` accepts a signature when **either** the signing subkey's or the primary key's
@@ -108,7 +108,7 @@ fingerprint, so the check passes.
 - Pin third-party actions to commit SHAs (Dependabot updates them).
 
 **Rotation and revocation:**
-1. Add a new signing subkey (or new key), update `keys/` and `DOK_SIGNING_KEY_FINGERPRINT`
+1. Add a new signing subkey (or new key), update `keys/` and `AGD_SIGNING_KEY_FINGERPRINT`
    if the primary changes, and announce it in release notes and the README, ideally signed
    by the old key.
 2. If compromised: revoke the subkey (`gpg --edit-key`, `revkey`), publish the updated

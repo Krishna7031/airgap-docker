@@ -21,7 +21,7 @@ The machine's own OS does not matter: packages are resolved inside a clean `ubun
 ```console
 $ make bundle
 ./scripts/build-bundle.sh --output-dir dist
-2026-12-07T10:02:11Z [INFO ] docker-offline-kit 0.1.0: Docker '29' for ubuntu-24.04 (noble) amd64
+2026-12-07T10:02:11Z [INFO ] airgap-docker 0.1.0: Docker '29' for ubuntu-24.04 (noble) amd64
 2026-12-07T10:02:11Z [INFO ] Pulling builder image ubuntu:24.04
 2026-12-07T10:02:14Z [INFO ] Resolving packages inside ubuntu:24.04
 2026-12-07T10:02:15Z [INFO ] container: snapshotting pristine dpkg status of ubuntu noble
@@ -29,10 +29,10 @@ $ make bundle
 2026-12-07T10:02:31Z [INFO ] container: selected docker-ce 5:29.4.1-1~ubuntu.24.04~noble
 2026-12-07T10:02:31Z [INFO ] container: downloading transitive closure of: docker-ce=5:29.4.1-1~ubuntu.24.04~noble docker-ce-cli=... containerd.io docker-buildx-plugin docker-compose-plugin pigz
 2026-12-07T10:02:58Z [INFO ] container: done (31 packages)
-2026-12-07T10:02:58Z [INFO ] Assembling docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64
-2026-12-07T10:03:01Z [INFO ] Bundle ready: /home/me/docker-offline-kit/dist/docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz (118M, 31 packages, Docker 29.4.1)
+2026-12-07T10:02:58Z [INFO ] Assembling airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64
+2026-12-07T10:03:01Z [INFO ] Bundle ready: /home/me/airgap-docker/dist/airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz (118M, 31 packages, Docker 29.4.1)
 2026-12-07T10:03:01Z [INFO ] SHA256: 6f1c...e9a2
-2026-12-07T10:03:01Z [WARN ] Bundle is NOT signed (set DOK_SIGN_KEY or --sign-key)
+2026-12-07T10:03:01Z [WARN ] Bundle is NOT signed (set AGD_SIGN_KEY or --sign-key)
 ```
 
 Useful variations:
@@ -52,9 +52,9 @@ tarball replaces the old one atomically. If any package cannot be resolved, the 
 Output in `dist/`:
 
 ```text
-docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz
-docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz.sha256
-docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz.asc   # only when signed
+airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz
+airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz.sha256
+airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz.asc   # only when signed
 ```
 
 ## 2. Verify before transfer
@@ -62,8 +62,8 @@ docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz.asc   # only whe
 Catch a corrupt download before it reaches the secure side:
 
 ```console
-$ ./scripts/verify.sh --tarball dist/docker-offline-kit-*.tar.gz
-[INFO ] SHA256 OK: docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz
+$ ./scripts/verify.sh --tarball dist/airgap-docker-*.tar.gz
+[INFO ] SHA256 OK: airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz
 [WARN ] No signature (....tar.gz.asc); integrity checked, authenticity NOT checked
 [INFO ] Verification passed
 ```
@@ -72,7 +72,7 @@ For a release download, also check the signature with the fingerprint from the R
 on GitHub:
 
 ```bash
-./scripts/verify.sh --tarball docker-offline-kit-*.tar.gz \
+./scripts/verify.sh --tarball airgap-docker-*.tar.gz \
   --key release-signing-key.asc --fingerprint <FINGERPRINT> --require-signature
 ```
 
@@ -85,12 +85,12 @@ formatted ext4 or exFAT:
 # connected side
 lsblk                                   # identify the stick, e.g. /dev/sdb1
 sudo mount /dev/sdb1 /mnt/usb
-cp dist/docker-offline-kit-*.tar.gz* /mnt/usb/
+cp dist/airgap-docker-*.tar.gz* /mnt/usb/
 sync && sudo umount /mnt/usb
 
 # air-gapped side
 sudo mount /dev/sdb1 /mnt/usb
-mkdir -p ~/dok && cp /mnt/usb/docker-offline-kit-*.tar.gz* ~/dok/
+mkdir -p ~/agd && cp /mnt/usb/airgap-docker-*.tar.gz* ~/agd/
 sudo umount /mnt/usb
 ```
 
@@ -106,11 +106,11 @@ Notes:
 ## 4. Verify on the air-gapped side
 
 ```console
-$ cd ~/dok
-$ sha256sum -c docker-offline-kit-*.tar.gz.sha256
-docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz: OK
-$ tar -xzf docker-offline-kit-*.tar.gz
-$ cd docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64
+$ cd ~/agd
+$ sha256sum -c airgap-docker-*.tar.gz.sha256
+airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64.tar.gz: OK
+$ tar -xzf airgap-docker-*.tar.gz
+$ cd airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64
 $ sudo ./verify.sh
 [INFO ] SHA256SUMS OK: 41 files verified, no unlisted files
 [INFO ] GPG signature OK: SHA256SUMS.asc signed by pinned key 0123...CDEF
@@ -127,7 +127,7 @@ Always preview first. `--dry-run` runs preflight and verification for real, asks
 
 ```console
 $ sudo ./install.sh --dry-run
-[INFO ] docker-offline-kit install: bundle docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64 (Docker 29.4.1, installer=apt, DRY RUN)
+[INFO ] airgap-docker install: bundle airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64 (Docker 29.4.1, installer=apt, DRY RUN)
 [INFO ] ==> [1/7] Preflight checks
 [INFO ] preflight: running as root
 [INFO ] preflight: OS ubuntu 24.04 (noble) matches bundle target
@@ -168,7 +168,7 @@ $ sudo ./install.sh
 [INFO ] Docker 29.4.1: storage=overlay2 cgroup-driver=systemd cgroup=v2
 [INFO ] github.com/docker/buildx v0.2x.x ...
 [INFO ] Docker Compose version v2.x.x
-[INFO ] Docker CE 29.4.1 installed and running. Log: /var/log/docker-offline-kit/install-20261207T101502Z.log
+[INFO ] Docker CE 29.4.1 installed and running. Log: /var/log/airgap-docker/install-20261207T101502Z.log
 ```
 
 Common options:
@@ -208,7 +208,7 @@ Non-root use: `sudo usermod -aG docker <user>` and log in again. Membership of t
   host already had) and restores `daemon.json`/`config.toml` to their pre-kit state.
   Images and volumes stay in `/var/lib/docker` unless you add `--purge-data`.
 - **Roll back one run:** `sudo ./uninstall.sh --rollback <run-id>`. Run ids are the
-  directory names under `/var/lib/docker-offline-kit/runs/`.
+  directory names under `/var/lib/airgap-docker/runs/`.
 
 ## Command reference
 

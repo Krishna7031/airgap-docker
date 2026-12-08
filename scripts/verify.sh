@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# verify.sh - verify a docker-offline-kit bundle: SHA256 checksums and, when a
+# verify.sh - verify a airgap-docker bundle: SHA256 checksums and, when a
 # detached .asc signature is present, its GPG signature.
 #
 # Two modes:
@@ -38,7 +38,7 @@ Options:
   -h, --help                Show this help
 
 Examples:
-  ./verify.sh --tarball docker-offline-kit-0.1.0-docker29.1.3-ubuntu-24.04-amd64.tar.gz \
+  ./verify.sh --tarball airgap-docker-0.1.0-docker29.1.3-ubuntu-24.04-amd64.tar.gz \
       --key release-signing-key.asc --fingerprint 0123...CDEF --require-signature
   sudo ./verify.sh                      # inside an extracted bundle
 
@@ -66,8 +66,8 @@ parse_args() {
 		--key) KEY_FILE=${2:?$1 needs a value}; shift ;;
 		--fingerprint) FINGERPRINT=${2:?$1 needs a value}; shift ;;
 		--require-signature) REQUIRE_SIG=1 ;;
-		-q | --quiet) DOK_LOG_LEVEL=ERROR ;;
-		-v | --verbose) DOK_LOG_LEVEL=DEBUG ;;
+		-q | --quiet) AGD_LOG_LEVEL=ERROR ;;
+		-v | --verbose) AGD_LOG_LEVEL=DEBUG ;;
 		-h | --help) usage; exit "${EXIT_OK}" ;;
 		*) log_error "Unknown option: $1"; usage >&2; exit "${EXIT_USAGE}" ;;
 		esac
@@ -95,7 +95,7 @@ gpg_verify() {
 	local gnupghome status signer primary
 	# Isolated keyring: nothing from the user's keyring can influence the result,
 	# and it is removed on exit (see main).
-	gnupghome=$(mktemp -d "${TMPDIR:-/tmp}/dok-gpg.XXXXXX")
+	gnupghome=$(mktemp -d "${TMPDIR:-/tmp}/agd-gpg.XXXXXX")
 	GPG_TMP_DIRS+=("${gnupghome}")
 	chmod 700 "${gnupghome}"
 	GNUPGHOME=${gnupghome} gpg --batch --quiet --import "${key}" 2>/dev/null ||
@@ -108,7 +108,7 @@ gpg_verify() {
 	primary=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' <<<"${status}")
 	[[ -n "${signer}" ]] || die "GPG did not report a valid signature for $(basename "${sig}")" "${EXIT_VERIFY}"
 
-	local pinned=${FINGERPRINT:-${DOK_SIGNING_KEY_FINGERPRINT:-}}
+	local pinned=${FINGERPRINT:-${AGD_SIGNING_KEY_FINGERPRINT:-}}
 	pinned=${pinned^^}
 	if [[ -n "${pinned}" ]]; then
 		if [[ "${pinned}" != "${signer}" && "${pinned}" != "${primary}" ]]; then
@@ -153,7 +153,7 @@ verify_bundle_dir() {
 
 	# Load the bundle's pinned fingerprint, if any (out-of-band --fingerprint wins).
 	if [[ -r "${dir}/config/defaults.env" ]]; then
-		dok_load_env "${dir}/config/defaults.env"
+		agd_load_env "${dir}/config/defaults.env"
 	fi
 
 	local failures

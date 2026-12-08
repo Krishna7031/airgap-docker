@@ -4,14 +4,14 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Bundle names carry both versions: `docker-offline-kit-<kit>-docker<engine>-<target>-<arch>`.
+Bundle names carry both versions: `airgap-docker-<kit>-docker<engine>-<target>-<arch>`.
 
 ## [Unreleased]
 
 ### Added
 - `scripts/build-bundle.sh`: resolves the full dependency closure of `docker-ce`,
   `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin` (plus
-  `DOK_EXTRA_PACKAGES`) inside a clean `ubuntu:24.04` container, against the image's pristine
+  `AGD_EXTRA_PACKAGES`) inside a clean `ubuntu:24.04` container, against the image's pristine
   dpkg state; pins Docker's apt key fingerprint; selects a Docker version by stream (`29`,
   `29.4`) or exact release; emits a reproducible `.tar.gz` with `SHA256SUMS`, `manifest.json`,
   `bundle.env`, a local apt repository index and optional GPG signatures.
@@ -30,4 +30,4 @@ Bundle names carry both versions: `docker-offline-kit-<kit>-docker<engine>-<targ
   `test.yml`, weekly `build-bundle.yml`, signed and attested `release.yml`.
 - Documentation: usage, configuration, architecture, troubleshooting, security model.
 
-[Unreleased]: https://github.com/Krishna7031/docker-offline-kit/commits/main
+[Unreleased]: https://github.com/Krishna7031/airgap-docker/commits/main

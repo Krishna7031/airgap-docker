@@ -14,7 +14,7 @@ set -euo pipefail
 
 tarball=${1:?usage: $0 <bundle.tar.gz> [image]}
 image=${2:-ubuntu:24.04}
-runtime=${DOK_CONTAINER_RUNTIME:-docker}
+runtime=${AGD_CONTAINER_RUNTIME:-docker}
 
 work=$(mktemp -d)
 trap 'rm -rf "${work}"' EXIT
@@ -29,15 +29,15 @@ for mode in apt dpkg; do
 	echo "== offline install, installer=${mode}, image=${image} =="
 	"${runtime}" run --rm --network none \
 		-v "${work}/${name}:/bundle:ro" \
-		-e DOK_INSTALLER="${mode}" \
-		-e DOK_LOG_COLOR=never \
+		-e AGD_INSTALLER="${mode}" \
+		-e AGD_LOG_COLOR=never \
 		"${image}" bash -euo pipefail -c '
 			cd /bundle
 			./verify.sh
 			# Load install.sh functions without running main().
 			source ./install.sh
 			load_config
-			"install_packages_${DOK_INSTALLER}"
+			"install_packages_${AGD_INSTALLER}"
 			dpkg --audit | tee /dev/stderr | { ! grep -q .; }
 			dockerd --version
 			docker --version

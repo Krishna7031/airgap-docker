@@ -36,7 +36,7 @@ The same flow in plain text, for terminals and printed runbooks:
 ## Bundle contents
 
 ```text
-docker-offline-kit-0.1.0-docker29.4.1-ubuntu-24.04-amd64/
+airgap-docker-0.1.0-docker29.4.1-ubuntu-24.04-amd64/
 ├── install.sh                 # entry point on the target
 ├── uninstall.sh               # full uninstall / single-run rollback
 ├── verify.sh                  # SHA256 + GPG verification

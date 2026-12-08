@@ -1,4 +1,4 @@
-# docker-offline-kit developer tasks. `make help` lists targets.
+# airgap-docker developer tasks. `make help` lists targets.
 
 SHELL := bash
 .SHELLFLAGS := -euo pipefail -c

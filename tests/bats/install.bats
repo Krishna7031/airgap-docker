@@ -10,8 +10,8 @@ setup() {
 	common_setup
 	BUNDLE="${TEST_TMP}/bundle"
 	make_fake_bundle "${BUNDLE}"
-	export DOK_BUNDLE_DIR="${BUNDLE}"
-	unset DOK_STORAGE_DRIVER DOK_CONTAINERD_ENABLE_CRI DOK_SIGNING_KEY_FINGERPRINT
+	export AGD_BUNDLE_DIR="${BUNDLE}"
+	unset AGD_STORAGE_DRIVER AGD_CONTAINERD_ENABLE_CRI AGD_SIGNING_KEY_FINGERPRINT
 }
 
 teardown() {
@@ -39,7 +39,7 @@ load_install() {
 }
 
 @test "install: refuses to run from a git checkout (no debs/)" {
-	DOK_BUNDLE_DIR="${TEST_TMP}/empty" run "${REPO_ROOT}/scripts/install.sh" --dry-run
+	AGD_BUNDLE_DIR="${TEST_TMP}/empty" run "${REPO_ROOT}/scripts/install.sh" --dry-run
 	[ "$status" -eq 2 ]
 	[[ "$output" == *"run this from an extracted bundle"* ]]
 }
@@ -62,18 +62,18 @@ load_install() {
 
 @test "config: bundle.env defines the install target" {
 	load_install
-	[ "$DOK_OS_VERSION_ID" = "24.04" ]
-	[ "$DOK_BUNDLE_DOCKER_VERSION" = "29.1.3" ]
-	[ "$DOK_INSTALLER" = "apt" ]
+	[ "$AGD_OS_VERSION_ID" = "24.04" ]
+	[ "$AGD_BUNDLE_DOCKER_VERSION" = "29.1.3" ]
+	[ "$AGD_INSTALLER" = "apt" ]
 }
 
 @test "config: --config overrides defaults" {
-	printf 'DOK_STORAGE_DRIVER=containerd\nDOK_LOG_MAX_FILE=5\n' >"${TEST_TMP}/site.env"
+	printf 'AGD_STORAGE_DRIVER=containerd\nAGD_LOG_MAX_FILE=5\n' >"${TEST_TMP}/site.env"
 	source_script scripts/install.sh
 	CLI_CONFIG="${TEST_TMP}/site.env"
 	load_config
-	[ "$DOK_STORAGE_DRIVER" = "containerd" ]
-	[ "$DOK_LOG_MAX_FILE" = "5" ]
+	[ "$AGD_STORAGE_DRIVER" = "containerd" ]
+	[ "$AGD_LOG_MAX_FILE" = "5" ]
 }
 
 # --- Preflight ------------------------------------------------------------------
@@ -94,23 +94,23 @@ load_install() {
 	[[ "$output" == *"targets 'ubuntu 24.04'"* ]]
 }
 
-@test "preflight: DOK_ALLOW_UNSUPPORTED_OS downgrades the OS check to a warning" {
+@test "preflight: AGD_ALLOW_UNSUPPORTED_OS downgrades the OS check to a warning" {
 	load_install
 	write_os_release debian 12 bookworm
-	DOK_ALLOW_UNSUPPORTED_OS=1 run preflight_os
+	AGD_ALLOW_UNSUPPORTED_OS=1 run preflight_os
 	[ "$status" -eq 0 ]
 	[[ "$output" == *"WARN"* ]]
 }
 
 @test "preflight: non-root is refused" {
 	load_install
-	DOK_EUID=1000 run preflight_root
+	AGD_EUID=1000 run preflight_root
 	[ "$status" -eq 3 ]
 }
 
 @test "preflight: missing systemd is refused" {
 	load_install
-	DOK_SYSTEMD_RUN_DIR="${TEST_TMP}/nope" run preflight_systemd
+	AGD_SYSTEMD_RUN_DIR="${TEST_TMP}/nope" run preflight_systemd
 	[ "$status" -eq 3 ]
 }
 
@@ -151,7 +151,7 @@ load_install() {
 @test "daemon.json (containerd image store): no storage-driver key, snapshotter on" {
 	command -v jq >/dev/null || skip "jq not installed"
 	load_install
-	DOK_STORAGE_DRIVER=containerd
+	AGD_STORAGE_DRIVER=containerd
 	compute_render_vars
 	render_template "${REPO_ROOT}/config/docker-daemon.json.tmpl" "${TEST_TMP}/daemon.json"
 	run jq -r 'has("storage-driver"), .features."containerd-snapshotter"' "${TEST_TMP}/daemon.json"
@@ -161,11 +161,11 @@ load_install() {
 
 @test "daemon.json: invalid knobs are rejected with exit 6" {
 	load_install
-	DOK_STORAGE_DRIVER=btrfs
+	AGD_STORAGE_DRIVER=btrfs
 	run compute_render_vars
 	[ "$status" -eq 6 ]
-	DOK_STORAGE_DRIVER=overlay2
-	DOK_LOG_MAX_SIZE=lots
+	AGD_STORAGE_DRIVER=overlay2
+	AGD_LOG_MAX_SIZE=lots
 	run compute_render_vars
 	[ "$status" -eq 6 ]
 }
@@ -182,7 +182,7 @@ load_install() {
 
 @test "containerd config.toml: CRI can be enabled" {
 	load_install
-	DOK_CONTAINERD_ENABLE_CRI=true
+	AGD_CONTAINERD_ENABLE_CRI=true
 	compute_render_vars
 	render_template "${REPO_ROOT}/config/containerd-config.toml.tmpl" "${TEST_TMP}/config.toml"
 	run cat "${TEST_TMP}/config.toml"
@@ -202,16 +202,16 @@ load_install() {
 
 @test "templates: an unset variable fails loudly" {
 	load_install
-	printf '{"x": "${DOK_DOES_NOT_EXIST}"}\n' >"${TEST_TMP}/t.tmpl"
+	printf '{"x": "${AGD_DOES_NOT_EXIST}"}\n' >"${TEST_TMP}/t.tmpl"
 	run render_template "${TEST_TMP}/t.tmpl" "${TEST_TMP}/out"
 	[ "$status" -eq 6 ]
-	[[ "$output" == *"DOK_DOES_NOT_EXIST"* ]]
+	[[ "$output" == *"AGD_DOES_NOT_EXIST"* ]]
 }
 
 @test "templates: values containing & and / are inserted literally" {
 	load_install
-	printf 'a=${DOK_T}\n' >"${TEST_TMP}/t.tmpl"
-	DOK_T='x&y/z'
+	printf 'a=${AGD_T}\n' >"${TEST_TMP}/t.tmpl"
+	AGD_T='x&y/z'
 	render_template "${TEST_TMP}/t.tmpl" "${TEST_TMP}/out"
 	[ "$(cat "${TEST_TMP}/out")" = "a=x&y/z" ]
 }

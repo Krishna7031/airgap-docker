@@ -5,11 +5,11 @@
 
 REPO_ROOT="$(cd "$(dirname "${BATS_TEST_FILENAME}")/../.." && pwd)"
 export REPO_ROOT
-export DOK_LOG_COLOR=never
+export AGD_LOG_COLOR=never
 export NO_COLOR=1
 
 common_setup() {
-	TEST_TMP="$(mktemp -d "${BATS_TMPDIR:-/tmp}/dok-test.XXXXXX")"
+	TEST_TMP="$(mktemp -d "${BATS_TMPDIR:-/tmp}/agd-test.XXXXXX")"
 	export TEST_TMP
 	MOCK_BIN="${TEST_TMP}/bin"
 	mkdir -p "${MOCK_BIN}"
@@ -43,7 +43,7 @@ ID=$1
 VERSION_ID="$2"
 VERSION_CODENAME=$3
 EOF
-	export DOK_OS_RELEASE_FILE="${TEST_TMP}/os-release"
+	export AGD_OS_RELEASE_FILE="${TEST_TMP}/os-release"
 }
 
 # make_fake_bundle <dir> - an extracted-bundle-shaped directory with fake debs
@@ -63,15 +63,15 @@ make_fake_bundle() {
 	done
 	printf 'Package: docker-ce\n' >"${dir}/debs/Packages"
 	cat >"${dir}/bundle.env" <<'EOF'
-DOK_BUNDLE_KIT_VERSION=0.1.0
-DOK_BUNDLE_TARGET=ubuntu-24.04
-DOK_BUNDLE_OS_ID=ubuntu
-DOK_BUNDLE_OS_VERSION_ID=24.04
-DOK_BUNDLE_OS_CODENAME=noble
-DOK_BUNDLE_ARCH=amd64
-DOK_BUNDLE_DOCKER_VERSION=29.1.3
-DOK_BUNDLE_DOCKER_PKG_VERSION=5:29.1.3-1
-DOK_BUNDLE_INSTALL_SPECS="docker-ce=5:29.1.3-1 containerd.io"
+AGD_BUNDLE_KIT_VERSION=0.1.0
+AGD_BUNDLE_TARGET=ubuntu-24.04
+AGD_BUNDLE_OS_ID=ubuntu
+AGD_BUNDLE_OS_VERSION_ID=24.04
+AGD_BUNDLE_OS_CODENAME=noble
+AGD_BUNDLE_ARCH=amd64
+AGD_BUNDLE_DOCKER_VERSION=29.1.3
+AGD_BUNDLE_DOCKER_PKG_VERSION=5:29.1.3-1
+AGD_BUNDLE_INSTALL_SPECS="docker-ce=5:29.1.3-1 containerd.io"
 EOF
 	(cd "${dir}" && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS)
 }
@@ -99,7 +99,7 @@ gen_test_key() {
 	export GNUPGHOME="${TEST_TMP}/gnupg"
 	mkdir -p "${GNUPGHOME}"
 	chmod 700 "${GNUPGHOME}"
-	gpg --batch --quiet --passphrase '' --quick-gen-key "dok-test <test@example.invalid>" ed25519 sign never 2>/dev/null
+	gpg --batch --quiet --passphrase '' --quick-gen-key "agd-test <test@example.invalid>" ed25519 sign never 2>/dev/null
 	TEST_FPR=$(gpg --batch --with-colons --list-secret-keys 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
 	export TEST_FPR
 }

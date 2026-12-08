@@ -1,6 +1,6 @@
 # Security Policy
 
-docker-offline-kit is used to move software into isolated, often high-assurance
+airgap-docker is used to move software into isolated, often high-assurance
 environments, so security reports are taken seriously and handled privately.
 
 ## Supported versions
@@ -18,7 +18,7 @@ bundle once a fixed upstream version is out.
 ## Reporting a vulnerability
 
 **Do not open a public issue.** Use GitHub's private reporting:
-**[Report a vulnerability](https://github.com/Krishna7031/docker-offline-kit/security/advisories/new)**
+**[Report a vulnerability](https://github.com/Krishna7031/airgap-docker/security/advisories/new)**
 (Security tab → *Report a vulnerability*).
 
 Please include:

@@ -3,23 +3,23 @@
 # preflight.sh - checks run on the air-gapped target before anything is changed.
 #
 # Every check logs what it found. Hard failures call `die` with EXIT_PREFLIGHT;
-# soft findings log a WARN and continue. Paths are overridable (DOK_OS_RELEASE_FILE,
-# DOK_SYSTEMD_RUN_DIR, DOK_CGROUP_ROOT, DOK_EUID) so the checks can be unit tested
+# soft findings log a WARN and continue. Paths are overridable (AGD_OS_RELEASE_FILE,
+# AGD_SYSTEMD_RUN_DIR, AGD_CGROUP_ROOT, AGD_EUID) so the checks can be unit tested
 # without root, systemd or a real Ubuntu host.
 
-if [[ -n "${_DOK_PREFLIGHT_SH:-}" ]]; then
+if [[ -n "${_AGD_PREFLIGHT_SH:-}" ]]; then
 	return 0
 fi
-_DOK_PREFLIGHT_SH=1
+_AGD_PREFLIGHT_SH=1
 
-: "${DOK_OS_RELEASE_FILE:=/etc/os-release}"
-: "${DOK_SYSTEMD_RUN_DIR:=/run/systemd/system}"
-: "${DOK_CGROUP_ROOT:=/sys/fs/cgroup}"
-: "${DOK_MIN_FREE_MB:=2048}"
-: "${DOK_ALLOW_UNSUPPORTED_OS:=0}"
+: "${AGD_OS_RELEASE_FILE:=/etc/os-release}"
+: "${AGD_SYSTEMD_RUN_DIR:=/run/systemd/system}"
+: "${AGD_CGROUP_ROOT:=/sys/fs/cgroup}"
+: "${AGD_MIN_FREE_MB:=2048}"
+: "${AGD_ALLOW_UNSUPPORTED_OS:=0}"
 
 preflight_root() {
-	local euid=${DOK_EUID:-${EUID}}
+	local euid=${AGD_EUID:-${EUID}}
 	if [[ "${euid}" -ne 0 ]]; then
 		die "This script must run as root (try: sudo $0 ...)" "${EXIT_PREFLIGHT}"
 	fi
@@ -37,25 +37,25 @@ _os_release_get() {
 			printf '%s\n' "${value}"
 			return 0
 		fi
-	done <"${DOK_OS_RELEASE_FILE}"
+	done <"${AGD_OS_RELEASE_FILE}"
 	return 1
 }
 
 preflight_os() {
-	[[ -r "${DOK_OS_RELEASE_FILE}" ]] || die "Cannot read ${DOK_OS_RELEASE_FILE}" "${EXIT_PREFLIGHT}"
+	[[ -r "${AGD_OS_RELEASE_FILE}" ]] || die "Cannot read ${AGD_OS_RELEASE_FILE}" "${EXIT_PREFLIGHT}"
 	local id version codename
 	id=$(_os_release_get ID || true)
 	version=$(_os_release_get VERSION_ID || true)
 	codename=$(_os_release_get VERSION_CODENAME || true)
 
-	if [[ "${id}" == "${DOK_OS_ID}" && "${version}" == "${DOK_OS_VERSION_ID}" ]]; then
+	if [[ "${id}" == "${AGD_OS_ID}" && "${version}" == "${AGD_OS_VERSION_ID}" ]]; then
 		log_info "preflight: OS ${id} ${version} (${codename}) matches bundle target"
 		return 0
 	fi
 
-	local msg="OS is '${id} ${version}' but this bundle targets '${DOK_OS_ID} ${DOK_OS_VERSION_ID}'"
-	if is_true "${DOK_ALLOW_UNSUPPORTED_OS}"; then
-		log_warn "preflight: ${msg} (continuing: DOK_ALLOW_UNSUPPORTED_OS=1)"
+	local msg="OS is '${id} ${version}' but this bundle targets '${AGD_OS_ID} ${AGD_OS_VERSION_ID}'"
+	if is_true "${AGD_ALLOW_UNSUPPORTED_OS}"; then
+		log_warn "preflight: ${msg} (continuing: AGD_ALLOW_UNSUPPORTED_OS=1)"
 		return 0
 	fi
 	die "preflight: ${msg}. Build a bundle for this OS instead." "${EXIT_PREFLIGHT}"
@@ -64,16 +64,16 @@ preflight_os() {
 preflight_arch() {
 	local arch
 	arch=$(dpkg --print-architecture 2>/dev/null || true)
-	if [[ "${arch}" != "${DOK_ARCH}" ]]; then
-		die "preflight: architecture is '${arch:-unknown}' but bundle is '${DOK_ARCH}'" "${EXIT_PREFLIGHT}"
+	if [[ "${arch}" != "${AGD_ARCH}" ]]; then
+		die "preflight: architecture is '${arch:-unknown}' but bundle is '${AGD_ARCH}'" "${EXIT_PREFLIGHT}"
 	fi
 	log_info "preflight: architecture ${arch}"
 }
 
 preflight_systemd() {
 	# Same test as sd_booted(3): systemd is PID 1 iff this directory exists.
-	if [[ ! -d "${DOK_SYSTEMD_RUN_DIR}" ]]; then
-		die "preflight: systemd is not running as init (no ${DOK_SYSTEMD_RUN_DIR}); containers/WSL1 are not supported targets" "${EXIT_PREFLIGHT}"
+	if [[ ! -d "${AGD_SYSTEMD_RUN_DIR}" ]]; then
+		die "preflight: systemd is not running as init (no ${AGD_SYSTEMD_RUN_DIR}); containers/WSL1 are not supported targets" "${EXIT_PREFLIGHT}"
 	fi
 	log_info "preflight: systemd is init"
 }
@@ -84,7 +84,7 @@ preflight_commands() {
 }
 
 preflight_cgroup() {
-	if [[ -f "${DOK_CGROUP_ROOT}/cgroup.controllers" ]]; then
+	if [[ -f "${AGD_CGROUP_ROOT}/cgroup.controllers" ]]; then
 		log_info "preflight: cgroup v2 (unified) detected"
 	else
 		log_warn "preflight: cgroup v1 or hybrid hierarchy detected; the systemd cgroup driver still works, but cgroup v2 is recommended"
@@ -106,8 +106,8 @@ preflight_disk() {
 		log_warn "preflight: could not determine free space on ${path}"
 		return 0
 	fi
-	if ((avail_kb / 1024 < DOK_MIN_FREE_MB)); then
-		die "preflight: only $((avail_kb / 1024)) MiB free on ${path}; need ${DOK_MIN_FREE_MB} MiB (DOK_MIN_FREE_MB)" "${EXIT_PREFLIGHT}"
+	if ((avail_kb / 1024 < AGD_MIN_FREE_MB)); then
+		die "preflight: only $((avail_kb / 1024)) MiB free on ${path}; need ${AGD_MIN_FREE_MB} MiB (AGD_MIN_FREE_MB)" "${EXIT_PREFLIGHT}"
 	fi
 	log_info "preflight: $((avail_kb / 1024)) MiB free on ${path}"
 }
@@ -115,7 +115,7 @@ preflight_disk() {
 # preflight_conflicts - distro packages that conflict with docker-ce must be removed first.
 preflight_conflicts() {
 	local pkg status found=()
-	for pkg in ${DOK_CONFLICTING_PACKAGES}; do
+	for pkg in ${AGD_CONFLICTING_PACKAGES}; do
 		status=$(dpkg-query -W -f='${Status}' "${pkg}" 2>/dev/null || true)
 		if [[ "${status}" == "install ok installed" ]]; then
 			found+=("${pkg}")

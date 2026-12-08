@@ -15,8 +15,8 @@ reviewability and conservative defaults** over features.
 ## Development setup
 
 ```bash
-git clone https://github.com/Krishna7031/docker-offline-kit.git
-cd docker-offline-kit
+git clone https://github.com/Krishna7031/airgap-docker.git
+cd airgap-docker
 make help          # list targets
 make test-docker   # lint + unit tests in the CI container (needs only docker)
 ```
@@ -41,7 +41,7 @@ Ubuntu 24.04 VM with networking disabled is the best way to check `install.sh` c
 
 ```bash
 # e.g. with multipass, LXD VMs, or your hypervisor of choice
-scp dist/*.tar.gz vm: && ssh vm 'tar xzf *.tar.gz && cd docker-offline-kit-*/ && sudo ./install.sh'
+scp dist/*.tar.gz vm: && ssh vm 'tar xzf *.tar.gz && cd airgap-docker-*/ && sudo ./install.sh'
 ```
 
 ## Coding standards
@@ -51,15 +51,15 @@ scp dist/*.tar.gz vm: && ssh vm 'tar xzf *.tar.gz && cd docker-offline-kit-*/ &&
   `[[ ]]`, `mapfile` and `local` make the safety-critical parts (argument handling,
   rollback lists) much less error-prone. Document any new bash-only feature you rely on.
 - Every script starts with `set -Eeuo pipefail`, sources `lib/logging.sh` and `lib/common.sh`,
-  installs `trap dok_on_err ERR` in `main`, and ends with
+  installs `trap agd_on_err ERR` in `main`, and ends with
   `if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi` so tests can source it.
 - `shellcheck -x` clean with no blanket disables; scope each `# shellcheck disable=` to one line with a reason.
 - `shfmt`-formatted. Settings come from `.editorconfig`: tabs, no switch-case indent.
 - Always `"${braced}"` and quoted variables.
 - Log through `log_debug/info/warn/error`; never bare `echo` to the user (stdout is
   reserved for machine-readable output). Fatal errors use `die "<message>" "${EXIT_*}"`.
-- Anything that changes the system goes through `dok_run` so `--dry-run` covers it, or is
-  explicitly guarded by `DOK_DRY_RUN`.
+- Anything that changes the system goes through `agd_run` so `--dry-run` covers it, or is
+  explicitly guarded by `AGD_DRY_RUN`.
 - **Target-side code may only use what a stock Ubuntu Server has**: bash, coreutils,
   dpkg/apt, systemd, util-linux, awk, sed, grep, find, tar, gzip. No `jq`, Python or
   `envsubst`. GNU-specific flags are fine on the target (all targets are GNU) but must be
@@ -68,7 +68,7 @@ scp dist/*.tar.gz vm: && ssh vm 'tar xzf *.tar.gz && cd docker-offline-kit-*/ &&
   Add new codes there first.
 
 **Config**
-- New knobs are `DOK_*`, get a commented default in `config/defaults.env`, a row in
+- New knobs are `AGD_*`, get a commented default in `config/defaults.env`, a row in
   `docs/CONFIGURATION.md` explaining *why*, validation in `compute_render_vars` (or
   equivalent), and a bats test.
 - Never change a default silently: note it under **Changed** in `CHANGELOG.md`.
@@ -88,15 +88,15 @@ scp dist/*.tar.gz vm: && ssh vm 'tar xzf *.tar.gz && cd docker-offline-kit-*/ &&
 
 Unit-test helpers live in `tests/bats/test_helper.bash` (`mock`, `make_fake_bundle`,
 `write_os_release`, `gen_test_key`, …). Preflight paths are overridable
-(`DOK_OS_RELEASE_FILE`, `DOK_SYSTEMD_RUN_DIR`, `DOK_EUID`) for exactly this purpose.
+(`AGD_OS_RELEASE_FILE`, `AGD_SYSTEMD_RUN_DIR`, `AGD_EUID`) for exactly this purpose.
 
 ## Adding a new distro or version
 
 Debian-family targets (Ubuntu 22.04, Debian 12/13) are mostly data:
 
 1. **Target file.** Copy `config/targets/ubuntu-24.04.env` to `config/targets/<id>-<version>.env`
-   and set `DOK_OS_ID`, `DOK_OS_VERSION_ID`, `DOK_OS_CODENAME`, `DOK_DOCKER_APT_URL`
-   (`.../linux/debian` for Debian), `DOK_BUILDER_IMAGE` and `DOK_CONFLICTING_PACKAGES`
+   and set `AGD_OS_ID`, `AGD_OS_VERSION_ID`, `AGD_OS_CODENAME`, `AGD_DOCKER_APT_URL`
+   (`.../linux/debian` for Debian), `AGD_BUILDER_IMAGE` and `AGD_CONFLICTING_PACKAGES`
    (check Docker's install page for that OS).
 2. **Build it:** `./scripts/build-bundle.sh --target debian-12`.
 3. **Offline test:** `tests/integration/offline-resolve.sh dist/<bundle>.tar.gz debian:12`.
@@ -105,7 +105,7 @@ Debian-family targets (Ubuntu 22.04, Debian 12/13) are mostly data:
 6. **Docs:** compatibility matrix in `README.md`, `CHANGELOG.md`.
 7. **VM test** of a real install and uninstall; mention it in the PR.
 
-New Docker major version: change `DOK_DOCKER_VERSION` in `config/defaults.env`, read the
+New Docker major version: change `AGD_DOCKER_VERSION` in `config/defaults.env`, read the
 upstream release notes for daemon.json changes, run the full test ladder, and update
 README tables and the changelog.
 

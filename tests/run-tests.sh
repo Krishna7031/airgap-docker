@@ -32,7 +32,7 @@ while (($#)); do
 done
 
 if ((IN_DOCKER)); then
-	image=docker-offline-kit-test:local
+	image=airgap-docker-test:local
 	docker build -q -t "${image}" -f tests/docker/Dockerfile.test tests/docker >/dev/null
 	args=()
 	((DO_LINT)) || args+=(--unit-only)

@@ -1,4 +1,4 @@
-# Managed by docker-offline-kit (rendered from config/containerd-config.toml.tmpl).
+# Managed by airgap-docker (rendered from config/containerd-config.toml.tmpl).
 # Local edits are overwritten by the next install; use --config to change values.
 #
 # Written in schema version 3 (the containerd 2.0 format). At install time,
@@ -7,7 +7,7 @@
 # the result. On containerd 1.x the file is left untouched (with a warning).
 version = 3
 
-${DOK_RENDER_CONTAINERD_DISABLED_PLUGINS}
+${AGD_RENDER_CONTAINERD_DISABLED_PLUGINS}
 
 # dockerd itself sets the cgroup driver for its containers through
 # "exec-opts": ["native.cgroupdriver=systemd"] in daemon.json. The setting below
@@ -15,4 +15,4 @@ ${DOK_RENDER_CONTAINERD_DISABLED_PLUGINS}
 # this containerd. It is set now so enabling CRI later cannot produce a
 # kubelet/containerd cgroup-driver mismatch.
 [plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.runc.options]
-  SystemdCgroup = ${DOK_CONTAINERD_SYSTEMD_CGROUP}
+  SystemdCgroup = ${AGD_CONTAINERD_SYSTEMD_CGROUP}

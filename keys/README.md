@@ -5,7 +5,7 @@ This directory holds the **public** half of the release signing key as
 
 - `build-bundle.sh` copies it into each bundle (`keys/release-signing-key.asc`).
 - `verify.sh` uses it by default to check `SHA256SUMS.asc` and `<bundle>.tar.gz.asc`.
-- `release.yml` refuses to publish unless this file, the `DOK_SIGNING_KEY_FINGERPRINT`
+- `release.yml` refuses to publish unless this file, the `AGD_SIGNING_KEY_FINGERPRINT`
   value in `config/defaults.env` and the CI secret key all have the same fingerprint.
 
 > A key file that travels inside the bundle proves nothing on its own: an attacker
